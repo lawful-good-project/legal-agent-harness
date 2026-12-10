@@ -2,6 +2,7 @@
 from __future__ import annotations
 import datetime as dt, hashlib, html, json, os, re, secrets, urllib.request, urllib.error, uuid
 from pathlib import Path
+from string import Template
 from typing import Any, Dict, List, Tuple
 
 from .core import (
@@ -134,13 +135,58 @@ def append_review(path: str | Path, review: Dict[str, Any]) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as f: f.write(json.dumps(review, ensure_ascii=False) + "\n")
 
+def _template(name: str) -> Template:
+    content = (Path(__file__).parent / "validation.html").read_text(encoding="utf-8")
+    return Template(content.split(f'<template id="{name}">', 1)[1].split('</template>', 1)[0])
+
+
 def render_form(result: Dict[str, Any] | None = None, message: str = "", values: Dict[str, str] | None = None) -> str:
-    # Значения из values подставляются обратно в форму; токен не подставляется никогда.
     v = {k: html.escape(str((values or {}).get(k, d)), quote=True) for k, d in FORM_DEFAULTS.items()}
     result_html = ""
     if result:
-        result_html = "<h2>Извлечение</h2><pre>" + html.escape(json.dumps(result, ensure_ascii=False, indent=2)) + "</pre>"
-    return "<!doctype html><meta charset='utf-8'><title>Проверка НПА</title><h1>Экспертная проверка</h1><p>Учебная проверка, не юридическая консультация. Токен не сохраняется.</p><p>" + html.escape(message) + "</p><form method='post' enctype='multipart/form-data'><label>HF API token (только на время запроса) <input type='password' name='hf_token' autocomplete='off'></label><br><label>Орган <input name='authority' value='" + v["authority"] + "'></label><label> Юрисдикция <input name='jurisdiction' value='" + v["jurisdiction"] + "'></label><br><input type='file' name='document' required accept='.pdf,.txt,.html,.htm,.docx,.rtf'><br><label>Оценка 0–10 <input type='number' min='0' max='10' name='score' value='" + v["score"] + "' required></label><br><textarea name='comments' maxlength='2000' placeholder='Комментарии (необязательно)'>" + v["comments"] + "</textarea><br><button>Извлечь, сохранить и отправить</button></form>" + result_html
+        document = result.get("document") or {}
+        records = result.get("records") or []
+        nodes = result.get("nodes") or []
+        edges = result.get("edges") or []
+        stats = result.get("text_stats") or {}
+        field_template = _template("field")
+        card_template = _template("card")
+
+        def card(title: str, data: Dict[str, Any], fields: Tuple[Tuple[str, str], ...]) -> str:
+            rows = []
+            for key, label in fields:
+                value = data.get(key)
+                value = "—" if value is None or value == "" else str(value)
+                rows.append(field_template.substitute(label=html.escape(label), value=html.escape(value)))
+            return card_template.substitute(title=html.escape(title), rows="".join(rows))
+
+        record_fields = (("norm_id", "ID нормы"), ("predicate", "Тип изменения"),
+                         ("subject", "Норма"), ("object", "Документ"),
+                         ("effective_from", "Действует с"), ("effective_to", "Действует до"),
+                         ("change_description", "Описание"), ("confidence", "Уверенность"),
+                         ("coordinate", "Координата"))
+        document_fields = (("filename", "Имя файла"), ("sha256", "SHA-256"),
+                           ("authority", "Орган"), ("jurisdiction", "Юрисдикция"),
+                           ("effective_date", "Дата действия"))
+        node_fields = (("id", "ID"), ("type", "Тип"), ("label", "Название"))
+        edge_fields = (("from", "От"), ("to", "К"), ("relation", "Отношение"),
+                       ("evidence", "Фрагмент"), ("coordinate", "Координата"))
+        record_cards = "".join(card(f"Запись {i}", item, record_fields) for i, item in enumerate(records, 1))
+        node_cards = "".join(card(f"Узел {i}", item, node_fields) for i, item in enumerate(nodes, 1))
+        edge_cards = "".join(card(f"Связь {i}", item, edge_fields) for i, item in enumerate(edges, 1))
+        document_card = card("Документ", document, document_fields)
+        stats_card = card("Статистика", {**stats, "schema_version": result.get("schema_version")},
+                          (("schema_version", "Версия схемы"), ("lines", "Строк"), ("characters", "Символов")))
+        raw = html.escape(json.dumps(result, ensure_ascii=False, indent=2))
+        result_html = _template("result").substitute(
+            record_count=len(records), node_count=len(nodes), edge_count=len(edges),
+            record_cards=record_cards, document_card=document_card, stats_card=stats_card,
+            node_cards=node_cards, edge_cards=edge_cards, raw=raw,
+        )
+    status = _template("status").substitute(message=html.escape(message)) if message else ""
+    return _template("form").substitute(
+        status=status, result_html=result_html, **v,
+    )
 
 def publish_hf(review: Dict[str, Any], token: str, repo_id: str = "lawful-good-project/legal-agent-calibrations") -> Tuple[bool, str]:
     if not token or not re.match(r"^hf_[A-Za-z0-9]+$", token): return False, "HF-токен не задан или имеет неверный формат"

@@ -5,6 +5,7 @@ import os
 import threading
 import time
 import uuid
+from html.parser import HTMLParser
 from pathlib import Path
 
 
@@ -39,6 +40,53 @@ def test_does_not_use_cgi():
     assert "cgi" not in vars(validation_web)
 
 
+def test_result_cards_escape_document_and_record_values():
+    graph = validation_web.extract_graph("<script>.txt", b"article")
+    graph["records"][0]["change_description"] = "<script>alert(1)</script>"
+    page = validation_web.render_form(graph)
+    assert "class='record'" in page
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+    assert "<script>alert(1)</script>" not in page
+    assert "&lt;script&gt;.txt" in page
+    assert "tab-records" in page
+    assert "tab-document" in page
+    assert "tab-nodes" in page
+    assert "tab-edges" in page
+    assert "tab-json" in page
+    assert "navigator.clipboard.writeText" in page
+
+    class JsonText(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.capture = False
+            self.text = ""
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "pre" and ("id", "result-json") in attrs:
+                self.capture = True
+
+        def handle_endtag(self, tag):
+            if tag == "pre":
+                self.capture = False
+
+        def handle_data(self, data):
+            if self.capture:
+                self.text += data
+
+    parser = JsonText()
+    parser.feed(page)
+    assert json.loads(parser.text) == graph
+
+
+def test_initial_page_has_no_result_cards():
+    page = validation_web.render_form()
+    assert "class='results'" not in page
+    assert "class='record'" not in page
+    assert "Учебная проверка, не юридическая консультация. Токен не сохраняется." in page
+    assert "HF API token (только на время запроса)" in page
+    assert "Оценка 0–10" in page
+
+
 def test_parse_form_fields_and_binary_file():
     blob = os.urandom(4096) + b"\r\n--\r\n\r\n\n\r"
     content_type, body = _multipart(
@@ -70,7 +118,14 @@ def _request(tmp_path, body, headers):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         conn.request("POST", "/", body, headers)
         response = conn.getresponse()
-        return response.status, response.read().decode("utf-8")
+        status = response.status
+        location = response.getheader("Location")
+        page = response.read().decode("utf-8")
+        if status == 303:
+            conn.request("GET", location)
+            response = conn.getresponse()
+            return response.status, response.read().decode("utf-8")
+        return status, page
     finally:
         validation_web.ROOT, validation_web.JOURNAL = root, journal
         server.shutdown()
@@ -100,6 +155,8 @@ def test_post_without_token_reports_saved_review_not_error(tmp_path):
     assert status == 200
     assert "Оценка сохранена в журнал validation/reviews.jsonl" in page
     assert "публикация не выполнялась: HF-токен не указан" in page
+    assert "class='record'" in page
+    assert (tmp_path / "validation" / "reviews.jsonl").exists()
     assert "неверный формат" not in page
 
 
@@ -152,7 +209,7 @@ def test_journal_does_not_depend_on_working_directory(tmp_path):
     finally:
         os.chdir(cwd)
     assert status == 200
-    assert "Оценка сохранена в журнал validation/reviews.jsonl" in page
+    assert "class='record'" in page
     assert (tmp_path / "validation" / "reviews.jsonl").exists()
     assert not (elsewhere / "validation").exists()
 

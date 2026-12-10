@@ -1,0 +1,120 @@
+<template id="form">
+<!doctype html>
+<html lang='ru'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Экспертная проверка</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f3f3;color:#151515;font:14px Arial,Helvetica,sans-serif}
+.shell{max-width:1440px;height:100dvh;margin:auto;padding:20px}
+main,.layout{height:100%;min-height:0}
+.layout{display:flex;gap:16px;align-items:stretch}
+.panel,.results{background:#fff;border:1px solid #ddd;border-radius:4px;padding:20px;min-width:0}
+.panel{width:360px;flex-shrink:0;overflow:auto}
+.disclaimer{margin:0 0 14px;color:#555;font-size:12px;line-height:1.45}
+form{display:flex;flex-direction:column;gap:14px}
+.field{min-width:0}
+label{display:block;font-size:12px;font-weight:700;margin-bottom:6px}
+.hint{font-size:12px;color:#777;font-weight:400}
+input,textarea{width:100%;padding:9px;border:1px solid #ccc;border-radius:3px;background:#fff;color:#111;font:inherit}
+input:focus,textarea:focus{outline:2px solid #555;outline-offset:1px}
+input[type=file]{font-size:12px;padding:7px}
+input[type=file]::file-selector-button{border:1px solid #bbb;background:#f5f5f5;padding:6px;margin-right:8px;cursor:pointer}
+textarea{height:72px;resize:vertical}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{width:100%;padding:12px;border:1px solid #111;border-radius:3px;background:#111;color:#fff;font:inherit;font-weight:700;cursor:pointer;display:flex;justify-content:space-between}
+button:hover{background:#333}
+.results{flex:1;overflow:auto}
+.section-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+h2{font-size:20px;margin:0} .count{font-size:12px;color:#666}
+.document{border:1px solid #ddd;padding:10px 12px;display:flex;gap:12px;align-items:center;overflow-wrap:anywhere}
+.document span{font-size:10px;color:#777} .document strong{font-size:13px;font-weight:500}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin-top:10px}
+.record{border:1px solid #ddd;padding:14px;min-width:0}
+.record-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.number,.norm{color:#777;font-size:11px} .badge{background:#f1f1f1;padding:5px 7px;font-size:11px}
+h3{font-size:16px;margin:12px 0 4px;overflow-wrap:anywhere} .norm{margin:0;overflow-wrap:anywhere}
+.description{line-height:1.45;margin:12px 0;overflow-wrap:anywhere}
+.record-meta{border-top:1px solid #eee;padding-top:10px;display:flex;gap:16px;flex-wrap:wrap}
+.record-meta div{display:flex;flex-direction:column;gap:4px} .record-meta span{font-size:11px;color:#777} .record-meta strong{font-size:12px}
+.raw{margin-top:12px;border-top:1px solid #ddd} summary{padding:12px 0;cursor:pointer;font-weight:700;display:flex;justify-content:space-between}
+pre{background:#171717;color:#eee;padding:14px;overflow:auto;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.notice{padding:10px;margin-bottom:10px;border:1px solid #aaa;overflow-wrap:anywhere}
+.notice+.layout{height:calc(100% - 54px)}
+.tabs{display:flex;flex-wrap:wrap;gap:0;margin-top:14px}
+.tabs>.tab-input{position:absolute;opacity:0;width:1px;height:1px}
+.tabs>label{padding:9px 12px;margin:0;border-bottom:2px solid #ddd;color:#666;cursor:pointer;font-size:12px}
+.tabs>.tab-input:checked+label{border-color:#111;color:#111}
+.tabs>.tab-input:focus-visible+label{outline:2px solid #555}
+.tab-content{display:none;width:100%}
+#tab-records:checked~.records,#tab-document:checked~.document,#tab-nodes:checked~.nodes,#tab-edges:checked~.edges{display:block}
+#tab-json:checked~.json{display:block}
+.json button{width:auto;margin-top:12px;padding:9px 12px}
+.tabs>.document{border:0;padding:0}
+.item{display:flex;flex-direction:column;gap:3px;padding:6px 0;border-top:1px solid #eee;overflow-wrap:anywhere}
+.item span{font-size:11px;color:#777} .item strong{font-size:12px;font-weight:500;line-height:1.4}
+.record h3{margin:0 0 10px}
+@media(max-width:700px){.shell{height:auto;min-height:100dvh;padding:12px} .layout{height:auto;flex-direction:column} .panel{width:100%} .results{max-height:60dvh;overflow:auto}}
+</style></head><body><div class='shell'>
+<main>$status<div class='layout'><section class='panel'>
+<p class='disclaimer'>Учебная проверка, не юридическая консультация. Токен не сохраняется.</p>
+<form method='post' enctype='multipart/form-data'>
+<div class='field'><label for='document'>Документ</label><input id='document' type='file' name='document' required accept='.pdf,.txt,.html,.htm,.docx,.rtf'></div>
+<div class='grid'><div class='field'><label for='authority'>Орган</label><input id='authority' name='authority' value='$authority'></div><div class='field'><label for='jurisdiction'>Юрисдикция</label><input id='jurisdiction' name='jurisdiction' value='$jurisdiction'></div></div>
+<div class='field'><label for='score'>Оценка 0–10</label><input id='score' type='number' min='0' max='10' name='score' value='$score' required></div>
+<div class='field'><label for='comments'>Комментарий <span class='hint'>— необязательно</span></label><textarea id='comments' name='comments' maxlength='2000' placeholder='Ваши замечания к результату'>$comments</textarea></div>
+<div class='field'><label for='hf_token'>HF API token (только на время запроса)</label><input id='hf_token' type='password' name='hf_token' autocomplete='off'></div>
+<button type='submit'>Извлечь, сохранить и отправить <span aria-hidden='true'>↗</span></button>
+</form></section>$result_html</div></main></div><script defer>
+document.querySelector('form').addEventListener('submit', async function (event) {
+    event.preventDefault();
+    const response = await fetch('/', {method: 'POST', body: new FormData(this)});
+    const page = await response.text();
+    document.open();
+    document.write(page);
+    document.close();
+});
+const copyButton = document.getElementById('copy-json');
+if (copyButton) {
+document.getElementById('copy-json').addEventListener('click', async function () {
+                try {
+                    await navigator.clipboard.writeText(document.getElementById('result-json').textContent);
+                    this.textContent = 'Скопировано';
+                } catch {
+                    this.textContent = 'Не удалось скопировать';
+                }
+            });
+}
+</script></body></html>
+
+</template>
+<template id="result">
+
+          <section class='results' aria-labelledby='results-title'>
+            <h2 id='results-title'>Извлечение</h2>
+            <div class='tabs'>
+              <input class='tab-input' type='radio' name='result-tab' id='tab-records' checked><label for='tab-records'>Записи ($record_count)</label>
+              <input class='tab-input' type='radio' name='result-tab' id='tab-document'><label for='tab-document'>Документ</label>
+              <input class='tab-input' type='radio' name='result-tab' id='tab-nodes'><label for='tab-nodes'>Узлы ($node_count)</label>
+              <input class='tab-input' type='radio' name='result-tab' id='tab-edges'><label for='tab-edges'>Связи ($edge_count)</label>
+              <input class='tab-input' type='radio' name='result-tab' id='tab-json'><label for='tab-json'>JSON</label>
+              <div class='tab-content records'><div class='cards'>$record_cards</div></div>
+              <div class='tab-content document'><div class='cards'>$document_card$stats_card</div></div>
+              <div class='tab-content nodes'><div class='cards'>$node_cards</div></div>
+              <div class='tab-content edges'><div class='cards'>$edge_cards</div></div>
+              <div class='tab-content json'><button type='button' id='copy-json'>Копировать JSON</button><pre id='result-json'>$raw</pre></div>
+            </div>
+          </section>
+          
+
+</template>
+<template id="card">
+<article class='record'><h3>$title</h3><div class='items'>$rows</div></article>
+
+</template>
+<template id="field">
+<div class='item'><span>$label</span><strong>$value</strong></div>
+
+</template>
+<template id="status">
+<div class='notice' role='status'>$message</div>
+
+</template>

@@ -23,6 +23,9 @@ package-dir = {"" = "src"}
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+legal_agent_harness = ["validation.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
