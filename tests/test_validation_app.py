@@ -39,6 +39,33 @@ def test_extracts_real_amendment_fragments(text, article):
     assert graph["edges"][0]["to"] == f"norm:{article}"
     assert graph["edges"][0]["relation"] == "изложена_в_новой_редакции"
 
+
+@pytest.mark.parametrize(
+    ("text", "predicate"),
+    [
+        (
+            "Статью 1259 после слов «текст» дополнить словами «новый текст».",
+            "изменена",
+        ),
+        ("Статью 1259 ДОПОЛНИТЬ\u00a0СЛОВОМ «новый».", "изменена"),
+        # 503-ФЗ от 05.12.2022, ст. 1, п. 9, подп. «а» и п. 11 (фрагменты):
+        # https://rospatent.gov.ru/ru/documents/fed-zakon-503-05122022
+        (
+            'а) абзац первый пункта 1 после слов "в предоставлении исключительного '
+            'права на такое географическое указание" дополнить словами',
+            "изменена",
+        ),
+        ("11) статью 1535 дополнить пунктом 4 следующего содержания:", "дополнена"),
+        ("Статью 1259 дополнить абзацем: «дополнить словами».", "дополнена"),
+    ],
+    ids=["words", "word-nbsp", "503-fz-text", "503-fz-new-item", "quoted-words"],
+)
+def test_distinguishes_word_insertions_from_structural_additions(text, predicate):
+    graph = extract_graph("act.txt", text.encode("utf-8"))
+    assert [record["predicate"] for record in graph["records"]] == [predicate]
+    assert [edge["relation"] for edge in graph["edges"]] == [predicate]
+
+
 def test_extracts_directed_amendment_graph(tmp_path):
     data = "Федеральный закон. Статья 1252 дополнить с 2020-01-01".encode("utf-8")
     graph = extract_graph("act.txt", data, "Duma", "RU")
