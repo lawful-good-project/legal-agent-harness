@@ -492,6 +492,8 @@ def extract_references(text: str) -> list:
         return []
     references = []
     flat = " ".join(text.split())
+    # OCR часто читает «№» как «Л:», «N"», «&!» — это ломает разбор реквизитов.
+    flat = re.sub(r"(?<![\w])(?:Л[:'’.]|&!|No\.?|N[°º])\s*(?=[0-9])", "№ ", flat)
     header = flat[:500]
     for match in pravo_scraper.REFERENCE.finditer(flat):
         try:

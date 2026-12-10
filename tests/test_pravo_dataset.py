@@ -155,3 +155,12 @@ def test_body_coordinates_from_amending_text():
     text = "В пункте 5 статьи 2 слова «старые» заменить. Пункт 7 изложить в новой редакции."
     values = pravo_dataset.body_coordinates(text)
     assert "5" in values and "7" in values
+
+
+def test_ocr_number_artifacts_are_normalized():
+    """«Л: 278-3» из скана должно читаться как «№ 278-3»."""
+    text = ("Закон Республики Башкортостан от 3 февраля 2006 года Л: 278-3 "
+            "«Об архивном деле». Внести изменения в статью 4.")
+    references = pravo_dataset.extract_references(text)
+    assert references, "ссылка должна распознаваться"
+    assert references[0]["target"]["number"] == "278-3"
