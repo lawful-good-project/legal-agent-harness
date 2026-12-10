@@ -24,6 +24,11 @@ def test_extracts_new_wording_predicate(wording, predicate):
     assert graph["edges"][0]["relation"] == predicate
 
 @pytest.mark.parametrize("text, article", [
+    ("пункт 1 статьи 1259 изложить в следующей редакции", "1259"),
+    ("Статью 1259 изложить в следующей редакции", "1259"),
+    # 143-ФЗ от 28.05.2022, ст. 1, п. 6:
+    # https://rospatent.gov.ru/ru/documents/fed-zakon-143-28052022/download#page=2
+    ("6) пункт 1 статьи 1537 изложить в следующей редакции:", "1537"),
     # 303-ФЗ от 31.07.2020, ст. 7, п. 12:
     # https://www.consultant.ru/document/cons_doc_LAW_358791/6a73a7e61adc45fc3dd224c0e7194a1392c8b071/
     ("12) статью 11 изложить в следующей редакции:", "11"),
@@ -32,12 +37,21 @@ def test_extracts_new_wording_predicate(wording, predicate):
     ("5) статью 6.1 изложить в следующей редакции:", "6.1"),
     ("58) статью 81 изложить в следующей редакции:", "81"),
 ])
-def test_extracts_real_amendment_fragments(text, article):
+def test_extracts_new_wording_from_amendment_fragments(text, article):
     graph = extract_graph("act.txt", text.encode("utf-8"))
     assert graph["records"][0]["norm_id"] == f"document/article/{article}"
     assert graph["records"][0]["predicate"] == "изложена_в_новой_редакции"
     assert graph["edges"][0]["to"] == f"norm:{article}"
     assert graph["edges"][0]["relation"] == "изложена_в_новой_редакции"
+
+
+def test_genitive_article_reference_without_amendment_has_no_edge():
+    text = "Действует в соответствии с пунктом 1 статьи 1259."
+    graph = extract_graph("act.txt", text.encode("utf-8"))
+    assert graph["edges"] == []
+    assert [record["norm_id"] for record in graph["records"]] == [
+        "document/article/не определена"
+    ]
 
 
 @pytest.mark.parametrize(
