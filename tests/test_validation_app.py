@@ -5,6 +5,21 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 from legal_agent_harness.validation_app import extract_graph, review_record, append_review, render_form
 
+
+@pytest.mark.parametrize(
+    "text, coordinates",
+    [
+        ("Статью 1259 дополнить пунктом 4.\nСтатью 1260 изменить.", ["строка 1", "строка 2"]),
+        ("\n \nСтатью 1259 дополнить пунктом 4.\n\nСтатью 1260 изменить.", ["строка 3", "строка 5"]),
+    ],
+    ids=["consecutive-lines", "blank-lines"],
+)
+def test_extract_graph_uses_original_txt_line_numbers(text, coordinates):
+    graph = extract_graph("act.txt", text.encode("utf-8"))
+    assert [record["coordinate"] for record in graph["records"]] == coordinates
+    assert [edge["coordinate"] for edge in graph["edges"]] == coordinates
+    assert graph["text_stats"]["lines"] == 2
+
 @pytest.mark.parametrize("article", ["Статью 1259", "Статья 1259", "ст. 1259", "ст 1259"])
 def test_extracts_article_number(article):
     graph = extract_graph("act.txt", f"{article} дополнить пунктом 3.".encode("utf-8"))
