@@ -13,7 +13,7 @@ authors = [{name = "visualcomments"}]
 dependencies = []
 
 [project.optional-dependencies]
-test = ["pytest>=7"]
+test = ["pytest>=7", "jsonschema>=4.18"]
 # Только для разработки: автоформатирование.
 dev = ["ruff>=0.4"]
 
