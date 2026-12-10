@@ -33,10 +33,12 @@ def extract_graph(filename: str, data: bytes, authority: str = "не указа�
         r"|ввести|исключить|признать[^.]{0,50}утративш|уточнить)",
         re.I,
     )
-    art_re = re.compile(r"(?:стать[яю]|ст\.?)[\s№]*(\d+(?:\.\d+)?)", re.I)
+    article_number = r"[\s№]*(\d+(?:\.\d+)?)"
+    art_re = re.compile(r"(?:стать[яю]|ст\.?)" + article_number, re.I)
+    amendment_art_re = re.compile(r"(?:стать[яюи]|ст\.?)" + article_number, re.I)
     for i, line in enumerate(lines):
-        am = art_re.search(line)
         pm = pred_re.search(line)
+        am = (amendment_art_re if pm else art_re).search(line)
         if not (am or pm): continue
         article = am.group(1) if am else "не определена"
         raw = (pm.group(1).lower() if pm else "изменить")
