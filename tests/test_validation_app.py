@@ -12,6 +12,43 @@ def test_extracts_article_number(article):
     assert graph["edges"][0]["to"] == "norm:1259"
     assert graph["records"][0]["predicate"] == "дополнена"
 
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Действует в соответствии со ст. 1259 ГК РФ.",
+        # ГК РФ, часть IV, заголовок ст. 1259 (текст нормы):
+        # https://www.consultant.ru/document/cons_doc_LAW_64629/be05678dc42ddc67aae5be9ba9beebd367fb9a3f/
+        "Статья 1259. Объекты авторских прав",
+    ],
+    ids=["reference", "article-heading"],
+)
+def test_article_without_amendment_formula_keeps_fallback(text):
+    graph = extract_graph("act.txt", text.encode("utf-8"))
+    assert graph["edges"] == []
+    assert [record["norm_id"] for record in graph["records"]] == [
+        "document/article/не определена"
+    ]
+    assert graph["records"][0]["confidence"] == 0.1
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    ["", "Действует в соответствии со ст. 1259 ГК РФ.\n"],
+    ids=["amendment-only", "reference-and-amendment"],
+)
+def test_extracts_only_explicit_article_amendment(prefix):
+    wording = "Статью 1259 дополнить пунктом 4."
+    graph = extract_graph("act.txt", (prefix + wording).encode("utf-8"))
+    assert [(record["norm_id"], record["predicate"]) for record in graph["records"]] == [
+        ("document/article/1259", "дополнена")
+    ]
+    edge, = graph["edges"]
+    assert (edge["to"], edge["relation"], edge["evidence"]) == (
+        "norm:1259", "дополнена", wording
+    )
+
+
 @pytest.mark.parametrize("wording, predicate", [
     ("изложить в следующей редакции", "изложена_в_новой_редакции"),
     ("ИЗЛОЖИТЬ  В  СЛЕДУЮЩЕЙ  РЕДАКЦИИ", "изложена_в_новой_редакции"),
