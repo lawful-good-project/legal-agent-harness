@@ -24,7 +24,7 @@ def _date(text: str) -> str | None:
 def extract_graph(filename: str, data: bytes, authority: str = "не указан", jurisdiction: str = "OTHER") -> Dict[str, Any]:
     text = _text_from_bytes(filename, data)
     digest = hashlib.sha256(data).hexdigest()
-    lines = [x.strip() for x in text.splitlines() if x.strip()]
+    lines = [(i, x.strip()) for i, x in enumerate(text.splitlines(), start=1) if x.strip()]
     date = _date(text)
     edges: List[Dict[str, Any]] = []
     records: List[Dict[str, Any]] = []
@@ -34,7 +34,7 @@ def extract_graph(filename: str, data: bytes, authority: str = "не указа�
         re.I,
     )
     art_re = re.compile(r"(?:стать[яю]|ст\.?)[\s№]*(\d+(?:\.\d+)?)", re.I)
-    for i, line in enumerate(lines):
+    for i, line in lines:
         am = art_re.search(line)
         pm = pred_re.search(line)
         if not (am or pm): continue
@@ -46,8 +46,8 @@ def extract_graph(filename: str, data: bytes, authority: str = "не указа�
         elif pm and pm.group("word_insertion"):
             predicate = "изменена"
         node_act, node_norm = f"act:{digest[:12]}", f"norm:{article}"
-        records.append({"norm_id": f"document/article/{article}", "predicate": predicate, "subject": f"статья {article}", "object": filename, "effective_from": date, "effective_to": None, "change_description": line[:500], "confidence": 0.55 if not am or not pm else 0.75, "coordinate": f"строка {i+1}"})
-        edges.append({"from": node_act, "to": node_norm, "relation": predicate, "evidence": line[:500], "coordinate": f"строка {i+1}"})
+        records.append({"norm_id": f"document/article/{article}", "predicate": predicate, "subject": f"статья {article}", "object": filename, "effective_from": date, "effective_to": None, "change_description": line[:500], "confidence": 0.55 if not am or not pm else 0.75, "coordinate": f"строка {i}"})
+        edges.append({"from": node_act, "to": node_norm, "relation": predicate, "evidence": line[:500], "coordinate": f"строка {i}"})
     if not records:
         records.append({"norm_id": "document/article/не определена", "predicate": "изменена", "subject": "не определено", "object": filename, "effective_from": date, "effective_to": None, "change_description": "Автоматическое извлечение не нашло явной формулы изменения.", "confidence": 0.1, "coordinate": "не определена"})
     norm_nodes = {}
