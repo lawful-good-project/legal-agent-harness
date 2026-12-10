@@ -34,7 +34,7 @@ from .calibration import (
     record_to_case,
     render_insights,
 )
-from .audit import audit_record, audit_records, render_audit_report
+from .audit import audit_record, audit_records, render_audit_report, render_date_review
 from .documents import (
     Document,
     DocumentError,
@@ -84,6 +84,7 @@ __all__ = [
     "read_text",
     "record_to_case",
     "render_audit_report",
+    "render_date_review",
     "render_insights",
     "text_from_bytes",
     "load_cases",

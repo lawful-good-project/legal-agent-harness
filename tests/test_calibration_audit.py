@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -13,6 +15,7 @@ from legal_agent_harness import (  # noqa: E402
     audit_records,
     normalize_record,
     render_audit_report,
+    render_date_review,
 )
 
 
@@ -109,6 +112,52 @@ def test_render_audit_report_contains_counts():
     assert "records.jsonl" in markdown
     assert "записей: 1" in markdown
     assert "## Распределение замечаний" in markdown
+
+
+def test_date_review_lists_all_candidates_without_changing_records():
+    records = [
+        _record(record_id=f"candidate-{i}", ts=None, evidence_quote="01.01.2008")
+        for i in range(12)
+    ]
+    records.append(_record(record_id="has-date", ts="2008-01-01", evidence_quote="01.01.2008"))
+    records.append(_record(record_id="no-date", ts=None, evidence_quote="no date"))
+    markdown = render_date_review(records)
+    assert all(f"candidate-{i}" in markdown for i in range(12))
+    assert "2008-01-01" in markdown
+    assert "has-date" not in markdown
+    assert "no-date" not in markdown
+    assert "01.01.2008" not in markdown
+    assert all(record["ts"] is None for record in records[:12])
+
+
+def test_date_review_redacts_and_escapes_values():
+    record = _record(record_id="case|one", ts=None, amending_doc="contact@example.com",
+                     evidence_quote="01.02.2020")
+    markdown = render_date_review([record])
+    assert "case\\|one" in markdown
+    assert "contact@example.com" not in markdown
+
+
+def test_date_review_cli_writes_report_and_protects_input(tmp_path):
+    records = [
+        _record(record_id="example-1", ts=None, evidence_quote="01.02.2020"),
+        _record(record_id="example-2", ts=None, evidence_quote="no date"),
+    ]
+    source = tmp_path / "records.jsonl"
+    source.write_text("".join(json.dumps(record, ensure_ascii=False) + "\n" for record in records), encoding="utf-8")
+    output = tmp_path / "report.md"
+    command = [sys.executable, str(ROOT / "scripts" / "run_harness.py"),
+               "audit-calibrations", str(source), "--date-review"]
+    result = subprocess.run(command + [str(output)], capture_output=True)
+    assert result.returncode == 0
+    text = output.read_text(encoding="utf-8")
+    assert "example-1" in text
+    assert "example-2" not in text
+    assert "2020-02-01" in text
+    original = source.read_bytes()
+    result = subprocess.run(command + [str(source)], capture_output=True)
+    assert result.returncode != 0
+    assert source.read_bytes() == original
 
 
 def test_normalize_record_fixes_prefix_article_and_source_law():

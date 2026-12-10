@@ -53,6 +53,7 @@ from legal_agent_harness import (  # noqa: E402
     load_document,
     load_responses,
     render_audit_report,
+    render_date_review,
     render_insights,
     run_case,
     validate_case,
@@ -316,6 +317,13 @@ def cmd_audit_calibrations(args: argparse.Namespace) -> int:
         report = audit_records(records)
         text = json.dumps(report, ensure_ascii=False, indent=2)
         markdown = render_audit_report(report, Path(args.records).name)
+        if args.date_review:
+            output = Path(args.date_review)
+            source = Path(args.records)
+            if output.resolve() == source.resolve() or (output.exists() and output.samefile(source)):
+                return EXIT_ERROR
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(render_date_review(records), encoding="utf-8")
     except (HarnessError, ValueError, UnicodeError, OSError) as exc:
         print(f"ОШИБКА аудита калибровок: {exc}", file=sys.stderr)
         return EXIT_ERROR
@@ -563,6 +571,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_audit.add_argument("records", help="путь к records.jsonl")
     p_audit.add_argument("--json", help="файл JSON-отчёта")
     p_audit.add_argument("--report", help="файл markdown-отчёта")
+    p_audit.add_argument("--date-review", help="markdown-список дат для проверки экспертом")
     p_audit.set_defaults(func=cmd_audit_calibrations)
 
     p_documents = sub.add_parser(

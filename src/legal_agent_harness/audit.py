@@ -20,6 +20,8 @@ import re
 from collections import Counter
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from .core import Redactor
+
 PREDICATES = frozenset(
     {
         "изменена",
@@ -269,6 +271,37 @@ def audit_records(records: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
         "with_date": sum(1 for record in records if record.get("ts")),
         "without_date": sum(1 for record in records if not record.get("ts")),
     }
+
+
+def render_date_review(records: Sequence[Dict[str, Any]]) -> str:
+    redactor = Redactor()
+    lines = [
+        "# Даты для проверки экспертом",
+        "",
+        "| Запись | Норма | Изменяющий акт | Координата | Найденная дата |",
+        "|---|---|---|---|---|",
+    ]
+    count = 0
+    for record in records:
+        if not isinstance(record, dict) or record.get("ts") is not None:
+            continue
+        evidence = record.get("evidence_quote")
+        found = _date_from_text(evidence) if isinstance(evidence, str) else None
+        if not found:
+            continue
+        norm = record.get("norm") if isinstance(record.get("norm"), dict) else {}
+        source = record.get("source") if isinstance(record.get("source"), dict) else {}
+        values = [record.get("record_id"), norm.get("norm_id"),
+                  record.get("amending_doc"), source.get("coord"), found]
+        cells = [
+            str(redactor.scrub(str(value or "—"))).replace("|", "\\|")
+            .replace("\r", " ").replace("\n", " ")
+            for value in values
+        ]
+        lines.append("| " + " | ".join(cells) + " |")
+        count += 1
+    lines.extend(["", f"Записей для проверки: {count}.", ""])
+    return "\n".join(lines)
 
 
 def render_audit_report(report: Dict[str, Any], source: str = "") -> str:
