@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "source": "https://publication.pravo.gov.ru",
+  "status": "completed",
+  "documents": [
+    "0001202305030001",
+    "0001202311020002",
+    "0001202403050003",
+    "0001202309160004",
+    "0001202502030005",
+    "0001202505020006"
+  ],
+  "edges": [
+    {
+      "from_eo_number": "0001202309160004",
+      "target_eo_number": "0001202305030001",
+      "relation": "amendment_candidate",
+      "predicate": "изменена",
+      "norm_coordinate": "пункт 2 статьи 1"
+    },
+    {
+      "from_eo_number": "0001202309160004",
+      "target_eo_number": "0001202311020002",
+      "relation": "amendment_candidate",
+      "predicate": "дополнена",
+      "norm_coordinate": "статья 2"
+    },
+    {
+      "from_eo_number": "0001202505020006",
+      "target_eo_number": "0001202403050003",
+      "relation": "amendment_candidate",
+      "predicate": "изложена_в_новой_редакции",
+      "norm_coordinate": "пункт 1 статьи 1"
+    },
+    {
+      "from_eo_number": "0001202505020006",
+      "target_eo_number": "0001202502030005",
+      "relation": "amendment_candidate",
+      "predicate": "признана_утратившей_силу",
+      "norm_coordinate": "статья 1"
+    }
+  ]
+}

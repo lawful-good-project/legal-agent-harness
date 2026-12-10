@@ -1,0 +1,32 @@
+{
+  "eo_number": "0001202311020002",
+  "source_url": "https://publication.pravo.gov.ru/document/0001202311020002",
+  "api_url": "https://publication.pravo.gov.ru/api/Document?eoNumber=0001202311020002",
+  "title": "Постановление Правительства Свердловской области об утверждении порядка",
+  "name": "Постановление Правительства Свердловской области об утверждении порядка",
+  "number": "500-ПП",
+  "document_date": "2023-11-01",
+  "publication_date": "2023-11-02",
+  "document_type": "Постановление",
+  "authorities": [
+    "Правительство Свердловской области"
+  ],
+  "registration_number": null,
+  "registration_date": null,
+  "pages_count": 1,
+  "pdf": {
+    "url": "",
+    "downloaded": false
+  },
+  "text_status": "extracted_unverified",
+  "text_pages": [
+    {
+      "page": 1,
+      "text": "ПОСТАНОВЛЕНИЕ ПРАВИТЕЛЬСТВА СВЕРДЛОВСКОЙ ОБЛАСТИ от 01.11.2023 N 500-ПП\nСтатья 1. Предмет регулирования\n1. Настоящее постановление устанавливает порядок предоставления субсидий.\nСтатья 2. Порядок предоставления субсидий\n1. Субсидии предоставляются юридическим лицам на возмещение затрат.\n"
+    }
+  ],
+  "history_complete": false,
+  "needs_expert_approval": true,
+  "references": [],
+  "amended_by": []
+}

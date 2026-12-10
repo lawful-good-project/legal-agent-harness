@@ -1,0 +1,32 @@
+{
+  "eo_number": "0001202305030001",
+  "source_url": "https://publication.pravo.gov.ru/document/0001202305030001",
+  "api_url": "https://publication.pravo.gov.ru/api/Document?eoNumber=0001202305030001",
+  "title": "Федеральный закон о защите прав участников закупок",
+  "name": "Федеральный закон о защите прав участников закупок",
+  "number": "100-ФЗ",
+  "document_date": "2023-05-01",
+  "publication_date": "2023-05-03",
+  "document_type": "Федеральный закон",
+  "authorities": [
+    "Правительство Российской Федерации"
+  ],
+  "registration_number": null,
+  "registration_date": null,
+  "pages_count": 1,
+  "pdf": {
+    "url": "",
+    "downloaded": false
+  },
+  "text_status": "extracted_unverified",
+  "text_pages": [
+    {
+      "page": 1,
+      "text": "Федеральный закон от 01.05.2023 N 100-ФЗ\nСтатья 1. Общие положения\n1. Настоящий закон регулирует отношения в сфере закупок товаров, работ и услуг.\n2. Заказчик обязан размещать информацию о закупке в единой информационной системе.\nСтатья 2. Контроль\n1. Контроль за соблюдением требований осуществляет федеральный орган исполнительной власти.\n"
+    }
+  ],
+  "history_complete": false,
+  "needs_expert_approval": true,
+  "references": [],
+  "amended_by": []
+}

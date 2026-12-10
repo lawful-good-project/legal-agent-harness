@@ -1,0 +1,32 @@
+{
+  "eo_number": "0001202309160004",
+  "source_url": "https://publication.pravo.gov.ru/document/0001202309160004",
+  "api_url": "https://publication.pravo.gov.ru/api/Document?eoNumber=0001202309160004",
+  "title": "Федеральный закон о внесении изменений в отдельные законодательные акты",
+  "name": "Федеральный закон о внесении изменений в отдельные законодательные акты",
+  "number": "200-ФЗ",
+  "document_date": "2023-09-15",
+  "publication_date": "2023-09-16",
+  "document_type": "Федеральный закон",
+  "authorities": [
+    "Правительство Российской Федерации"
+  ],
+  "registration_number": null,
+  "registration_date": null,
+  "pages_count": 1,
+  "pdf": {
+    "url": "",
+    "downloaded": false
+  },
+  "text_status": "extracted_unverified",
+  "text_pages": [
+    {
+      "page": 1,
+      "text": "Федеральный закон от 15.09.2023 N 200-ФЗ\nСтатья 1. Изменения\n1. Внести изменение в пункт 2 статьи 1 Федерального закона от 01.05.2023 N 100-ФЗ.\n"
+    }
+  ],
+  "history_complete": false,
+  "needs_expert_approval": true,
+  "references": [],
+  "amended_by": []
+}

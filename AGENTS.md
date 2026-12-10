@@ -47,6 +47,9 @@
 - `docs/DATASET-AUDIT.md` — аудит структуры и дубликатов выгрузки.
 - `examples/calibration_cases.jsonl` — кейсы, импортированные из датасета.
 - `tools/pravo_scraper.py` — поиск и загрузка актов с pravo.gov.ru.
+- `tools/pravo_dataset.py` — датасет «норма → изменение» из pravo.gov.ru и
+  локальных документов (схема как у norm-change-ru-full).
+- `docs/PRAVO-DATASET.md` — описание датасета и ограничений источников.
 
 ## Соглашения
 

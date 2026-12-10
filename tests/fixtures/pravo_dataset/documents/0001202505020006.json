@@ -1,0 +1,32 @@
+{
+  "eo_number": "0001202505020006",
+  "source_url": "https://publication.pravo.gov.ru/document/0001202505020006",
+  "api_url": "https://publication.pravo.gov.ru/api/Document?eoNumber=0001202505020006",
+  "title": "Приказ о внесении изменений в правила благоустройства",
+  "name": "Приказ о внесении изменений в правила благоустройства",
+  "number": "15-П",
+  "document_date": "2025-05-01",
+  "publication_date": "2025-05-02",
+  "document_type": "Приказ",
+  "authorities": [
+    "Правительство Свердловской области"
+  ],
+  "registration_number": null,
+  "registration_date": null,
+  "pages_count": 1,
+  "pdf": {
+    "url": "",
+    "downloaded": false
+  },
+  "text_status": "extracted_unverified",
+  "text_pages": [
+    {
+      "page": 1,
+      "text": "ПРИКАЗ от 01.05.2025 N 15-П\nСтатья 1. Изменения\n1. Признать утратившей силу статью 1 постановления от 01.02.2025 N 77-ПП.\n"
+    }
+  ],
+  "history_complete": false,
+  "needs_expert_approval": true,
+  "references": [],
+  "amended_by": []
+}

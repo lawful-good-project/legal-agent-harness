@@ -1,0 +1,32 @@
+{
+  "eo_number": "0001202502030005",
+  "source_url": "https://publication.pravo.gov.ru/document/0001202502030005",
+  "api_url": "https://publication.pravo.gov.ru/api/Document?eoNumber=0001202502030005",
+  "title": "Постановление Правительства Свердловской области о благоустройстве",
+  "name": "Постановление Правительства Свердловской области о благоустройстве",
+  "number": "77-ПП",
+  "document_date": "2025-02-01",
+  "publication_date": "2025-02-03",
+  "document_type": "Постановление",
+  "authorities": [
+    "Правительство Свердловской области"
+  ],
+  "registration_number": null,
+  "registration_date": null,
+  "pages_count": 1,
+  "pdf": {
+    "url": "",
+    "downloaded": false
+  },
+  "text_status": "extracted_unverified",
+  "text_pages": [
+    {
+      "page": 1,
+      "text": "ПОСТАНОВЛЕНИЕ ПРАВИТЕЛЬСТВА СВЕРДЛОВСКОЙ ОБЛАСТИ от 01.02.2025 N 77-ПП\nСтатья 1. Правила благоустройства\n1. Благоустройство территории осуществляется в соответствии с правилами.\n"
+    }
+  ],
+  "history_complete": false,
+  "needs_expert_approval": true,
+  "references": [],
+  "amended_by": []
+}

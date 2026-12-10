@@ -25,7 +25,8 @@ Harness задаёт жёсткий формат кейса (источник + 
 - Политика извлечения `docs/EXTRACTION-POLICY.md` собрана по размеченному
   датасету `lawful-good-project/legal-agent-calibrations`.
 - Поиск и скачивание актов с `publication.pravo.gov.ru` — отдельный инструмент
-  `tools/pravo_scraper.py`; harness остаётся офлайн.
+  `tools/pravo_scraper.py
+tools/pravo_dataset.py`; harness остаётся офлайн.
 - Работа с уже скачанными актами в каталоге, всех его субдиректориях или
   нескольких перечисленных каталогах — `extract-documents`.
 
@@ -262,6 +263,31 @@ python tools/pravo_scraper.py \
 
 `--output` — новый пустой каталог. Инструмент пишет `manifest.json`,
 `documents/*.json` и, если PDF не отключён, `pdf/*.pdf`.
+
+## Датасет «норма → изменение» из pravo.gov.ru и локальных файлов
+
+`tools/pravo_dataset.py` собирает датасет той же схемы, что обучающий набор
+`lawful-good-project/norm-change-ru-full`, но из официальных публикаций или
+локальных документов:
+
+```bash
+# из выгрузки скрапера (карточки + тексты + кандидаты в поправки)
+python tools/pravo_dataset.py --from-scraper out/act --out out/dataset
+
+# сразу с портала, с текстовым слоем PDF
+python tools/pravo_dataset.py --eo-number 0001202212050001 \
+  --download-pdf --pdftotext pdftotext --out out/dataset_live
+
+# локальный корпус: PDF, TXT, HTML, DOCX, RTF
+python tools/pravo_dataset.py --local C:\\corpus --out out/dataset_local
+
+# самопроверка на встроенных образцах
+python tools/pravo_dataset.py --self-test
+```
+
+Запись — одна норма (статья/пункт): снимок на дату публикации, метка «изменена
+в течение 12 месяцев», тип изменения, срок, отрасль права, регион и уровень.
+Подробности, флаги и ограничения — в `docs/PRAVO-DATASET.md`.
 
 ## Локальный корпус
 

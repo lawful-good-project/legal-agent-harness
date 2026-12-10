@@ -1,0 +1,32 @@
+{
+  "eo_number": "0001202403050003",
+  "source_url": "https://publication.pravo.gov.ru/document/0001202403050003",
+  "api_url": "https://publication.pravo.gov.ru/api/Document?eoNumber=0001202403050003",
+  "title": "Закон Свердловской области о социальной поддержке",
+  "name": "Закон Свердловской области о социальной поддержке",
+  "number": "12-ОЗ",
+  "document_date": "2024-03-01",
+  "publication_date": "2024-03-05",
+  "document_type": "Закон",
+  "authorities": [
+    "Законодательное Собрание Свердловской области"
+  ],
+  "registration_number": null,
+  "registration_date": null,
+  "pages_count": 1,
+  "pdf": {
+    "url": "",
+    "downloaded": false
+  },
+  "text_status": "extracted_unverified",
+  "text_pages": [
+    {
+      "page": 1,
+      "text": "ЗАКОН СВЕРДЛОВСКОЙ ОБЛАСТИ от 01.03.2024 N 12-ОЗ\nСтатья 1. Меры социальной поддержки\n1. Многодетным семьям предоставляется ежемесячная выплата.\n2. Порядок назначения выплаты утверждается правительством области.\n"
+    }
+  ],
+  "history_complete": false,
+  "needs_expert_approval": true,
+  "references": [],
+  "amended_by": []
+}
