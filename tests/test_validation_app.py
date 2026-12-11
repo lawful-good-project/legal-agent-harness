@@ -84,6 +84,22 @@ def test_review_is_bounded_and_append_only(tmp_path):
     append_review(path, review)
     assert len(path.read_text(encoding="utf-8").splitlines()) == 2
 
+@pytest.mark.parametrize("comments", ["", "   ", None])
+def test_review_below_10_requires_comment(comments):
+    graph = extract_graph("act.txt", b"Article 1 changed")
+    for score in (0, 9):
+        with pytest.raises(ValueError, match="При оценке ниже 10 нужен комментарий"):
+            review_record(graph, score, comments, "session-1")
+
+
+def test_review_below_10_with_comment_is_accepted():
+    graph = extract_graph("act.txt", b"Article 1 changed")
+    review = review_record(graph, 0, "статья не найдена", "session-1")
+    assert review["score"] == 0
+    # expert_approved — подпись эксперта под проверкой, а не вердикт о качестве.
+    assert review["expert_approved"] is True
+
+
 def test_review_rejects_invalid_score():
     graph = extract_graph("act.txt", b"Article 1 changed")
     for score in (-1, 11):
