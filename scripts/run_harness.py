@@ -375,7 +375,10 @@ def cmd_extract_documents(args: argparse.Namespace) -> int:
                 args.authority,
                 args.jurisdiction,
             )
-        except (DocumentError, ValueError, OSError) as exc:
+            # Кейсы строятся до записи графа: документ с некорректной записью
+            # пропускается целиком и не останавливает обработку остальных.
+            document_cases = build_cases(graph)
+        except (DocumentError, HarnessError, ValueError, OSError) as exc:
             failures += 1
             print(
                 f"ПРОПУСК {reference.relative_path.as_posix()}: {exc}",
@@ -389,7 +392,7 @@ def cmd_extract_documents(args: argparse.Namespace) -> int:
                 json.dumps(graph, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
-        cases.extend(build_cases(graph))
+        cases.extend(document_cases)
         summaries.append(
             {
                 "path": identifier,
