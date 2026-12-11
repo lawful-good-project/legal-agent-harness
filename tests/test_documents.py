@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+import json
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -18,6 +20,7 @@ from legal_agent_harness.documents import (  # noqa: E402
     load_document,
     text_from_bytes,
 )
+from legal_agent_harness.validation_app import _date  # noqa: E402
 
 
 def test_discover_documents_recurses_and_skips_hidden(tmp_path):
@@ -115,3 +118,74 @@ def test_load_document_keeps_hash_and_relative_path(tmp_path):
     assert document.text == "Статья 1259"
     assert document.relative_path.as_posix() == "act.txt"
     assert document.text_stats["characters"] > 0
+
+def _run_harness(*args):
+    return subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "run_harness.py"), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("редакция 2017-13-01, вступает в силу 2017-10-01", "2017-10-01"),
+        ("редакция 2017-02-30", None),
+        ("с 2017.07 года", "2017-07"),
+    ],
+)
+def test_date_skips_nonexistent_dates(text, expected):
+    assert _date(text) == expected
+
+
+def test_extract_documents_skips_bad_document_and_keeps_others(tmp_path):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "good.txt").write_text("Статью 10 изложить в новой редакции.", encoding="utf-8")
+    # До исправления _date возвращал 2017-13-01, build_cases падал вне try,
+    # и команда завершалась с ошибкой, теряя кейсы из good.txt.
+    (corpus / "bad.txt").write_text("Изложить статью 10, ред. 2017-13-01", encoding="utf-8")
+    cases_path = tmp_path / "cases.jsonl"
+
+    result = _run_harness(
+        "extract-documents", "--paths", str(corpus), "--cases", str(cases_path)
+    )
+
+    assert result.returncode == 0, result.stderr
+    summaries = json.loads(result.stdout)
+    assert sorted(item["path"] for item in summaries) == ["bad.txt", "good.txt"]
+    lines = cases_path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+
+
+def test_extract_documents_skips_document_with_invalid_case(tmp_path, monkeypatch):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import run_harness
+    from legal_agent_harness import CaseValidationError
+
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "a.txt").write_text("Статью 10 изложить в новой редакции.", encoding="utf-8")
+    (corpus / "b.txt").write_text("Статью 11 изложить в новой редакции.", encoding="utf-8")
+    real_build_cases = run_harness.build_cases
+
+    def flaky_build_cases(graph):
+        if graph["document"]["filename"] == "b.txt":
+            raise CaseValidationError("records[0]: некорректная запись")
+        return real_build_cases(graph)
+
+    monkeypatch.setattr(run_harness, "build_cases", flaky_build_cases)
+    out = tmp_path / "out"
+    cases_path = tmp_path / "cases.jsonl"
+    code = run_harness.main(
+        ["extract-documents", "--paths", str(corpus), "--out", str(out),
+         "--cases", str(cases_path)]
+    )
+
+    assert code == 0
+    assert len(cases_path.read_text(encoding="utf-8").splitlines()) == 1
+    # Граф пропущенного документа не записывается.
+    assert len(list((out / "graphs").iterdir())) == 1

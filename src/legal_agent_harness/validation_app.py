@@ -18,8 +18,16 @@ MAX_UPLOAD = 20 * 1024 * 1024
 FORM_DEFAULTS = {"authority": "не указан", "jurisdiction": "RU", "score": "", "comments": ""}
 
 def _date(text: str) -> str | None:
-    m = re.search(r"(?<!\d)(20\d{2})[.\-/](\d{1,2})(?:[.\-/](\d{1,2}))?", text)
-    return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}" if m and m.group(3) else (f"{m.group(1)}-{int(m.group(2)):02d}" if m else None)
+    # Первая существующая дата: «2017-13-01» (номер редакции, опечатка OCR)
+    # пропускается, иначе validate_case отклонил бы все кейсы документа.
+    for m in re.finditer(r"(?<!\d)(20\d{2})[.\-/](\d{1,2})(?:[.\-/](\d{1,2}))?", text):
+        year, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3) or 1)
+        try:
+            dt.date(year, month, day)
+        except ValueError:
+            continue
+        return f"{year}-{month:02d}-{day:02d}" if m.group(3) else f"{year}-{month:02d}"
+    return None
 
 def extract_graph(filename: str, data: bytes, authority: str = "не указан", jurisdiction: str = "OTHER") -> Dict[str, Any]:
     text = _text_from_bytes(filename, data)

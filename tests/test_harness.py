@@ -419,6 +419,27 @@ def test_validate_response_rejects_bad_change_description(value):
         validate_response({"expected": expected})
 
 
+def test_needs_revision_status_is_not_approved_even_if_fields_match():
+    case = _case()
+    response = {"status": "needs_revision", "expected": case["expected"]}
+    adapter = ReplayAdapter({"case-001": {"response": response}})
+    result = run_case(case, adapter, max_rounds=2)
+    assert result.approved is False
+    assert result.status == "needs_expert_approval"
+    assert result.rounds == 2
+    feedback = result.events[2]["payload"]
+    assert feedback["ok"] is False
+    assert feedback["mismatched_fields"] == []
+    assert "needs_revision" in feedback["reason"]
+
+
+def test_ok_status_with_matching_fields_is_approved():
+    case = _case()
+    response = {"status": "ok", "expected": case["expected"]}
+    adapter = ReplayAdapter({"case-001": {"response": response}})
+    assert run_case(case, adapter).approved is True
+
+
 def test_unknown_response_field_is_not_approved():
     case = _case()
     wrong = dict(case["expected"], effective_form="2017-10-01")

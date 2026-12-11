@@ -568,6 +568,9 @@ def run_case(
         reasons = validate_temporal_consistency(case, response)
         if mismatched_fields:
             reasons.append(f"Расхождения в полях {', '.join(mismatched_fields)}")
+        # Агент сам считает ответ черновым: совпадение полей не делает его approved.
+        if response.get("status") == "needs_revision":
+            reasons.append("агент пометил ответ статусом needs_revision")
         matched = not reasons
         emit(
             "validator_feedback",
