@@ -60,7 +60,7 @@ pre{background:#171717;color:#eee;padding:14px;overflow:auto;font-size:12px;whit
 <div class='field'><label for='document'>Документ</label><input id='document' type='file' name='document' required accept='.pdf,.txt,.html,.htm,.docx,.rtf'></div>
 <div class='grid'><div class='field'><label for='authority'>Орган</label><input id='authority' name='authority' value='$authority'></div><div class='field'><label for='jurisdiction'>Юрисдикция</label><input id='jurisdiction' name='jurisdiction' value='$jurisdiction'></div></div>
 <div class='field'><label for='score'>Оценка 0–10</label><input id='score' type='number' min='0' max='10' name='score' value='$score' required></div>
-<div class='field'><label for='comments'>Комментарий <span class='hint'>— необязательно</span></label><textarea id='comments' name='comments' maxlength='2000' placeholder='Ваши замечания к результату'>$comments</textarea></div>
+<div class='field'><label for='comments'>Комментарий <span class='hint'>— обязателен при оценке ниже 10</span></label><textarea id='comments' name='comments' maxlength='2000' placeholder='Ваши замечания к результату'>$comments</textarea></div>
 <div class='field'><label for='hf_token'>HF API token (только на время запроса)</label><input id='hf_token' type='password' name='hf_token' autocomplete='off'></div>
 <button type='submit'>Извлечь, сохранить и отправить <span aria-hidden='true'>↗</span></button>
 </form></section>$result_html</div></main></div><script defer>

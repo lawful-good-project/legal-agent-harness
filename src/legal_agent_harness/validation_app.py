@@ -116,6 +116,9 @@ def build_cases(graph: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 def review_record(graph: Dict[str, Any], score: int, comments: str, session_id: str) -> Dict[str, Any]:
     if not isinstance(score, int) or not 0 <= score <= 10: raise ValueError("Оценка должна быть целым числом от 0 до 10")
+    # Как в форме ноутбука (notebooks/law_extract_fixed.ipynb): оценка ниже 10
+    # означает найденные ошибки, и без комментария запись бесполезна для датасета.
+    if score < 10 and not str(comments or "").strip(): raise ValueError("При оценке ниже 10 нужен комментарий: укажите найденные ошибки")
     # Запись уходит в журнал и в публичный датасет: свободный текст (комментарий эксперта и
     # фрагменты документа) чистится тем же redact(), что и отчёт прогона. Сначала redact,
     # потом обрезка: обрезанный email («ivanov@exa») регулярка уже не узнала бы.

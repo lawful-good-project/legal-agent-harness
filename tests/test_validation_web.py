@@ -139,7 +139,7 @@ def _post(tmp_path, fields, files):
 
 def test_post_saves_review_to_journal(tmp_path):
     status, page = _post(
-        tmp_path, {"score": "7", "authority": "Госдума"}, {"document": ACT}
+        tmp_path, {"score": "7", "comments": "неверная дата", "authority": "Госдума"}, {"document": ACT}
     )
     assert status == 200
     assert "Извлечение" in page
@@ -151,7 +151,7 @@ def test_post_saves_review_to_journal(tmp_path):
 
 
 def test_post_without_token_reports_saved_review_not_error(tmp_path):
-    status, page = _post(tmp_path, {"score": "5"}, {"document": ACT})
+    status, page = _post(tmp_path, {"score": "5", "comments": "неверная дата", "comments": "неверная дата"}, {"document": ACT})
     assert status == 200
     assert "Оценка сохранена в журнал validation/reviews.jsonl" in page
     assert "публикация не выполнялась: HF-токен не указан" in page
@@ -162,7 +162,7 @@ def test_post_without_token_reports_saved_review_not_error(tmp_path):
 
 def test_post_with_malformed_token_reports_publish_status(tmp_path):
     status, page = _post(
-        tmp_path, {"score": "5", "hf_token": "not-a-token"}, {"document": ACT}
+        tmp_path, {"score": "5", "comments": "неверная дата", "hf_token": "not-a-token"}, {"document": ACT}
     )
     assert status == 200
     assert "Оценка сохранена в журнал" in page
@@ -205,7 +205,7 @@ def test_journal_does_not_depend_on_working_directory(tmp_path):
     cwd = os.getcwd()
     os.chdir(elsewhere)
     try:
-        status, page = _post(tmp_path, {"score": "5"}, {"document": ACT})
+        status, page = _post(tmp_path, {"score": "5", "comments": "неверная дата", "comments": "неверная дата"}, {"document": ACT})
     finally:
         os.chdir(cwd)
     assert status == 200
@@ -260,3 +260,19 @@ def test_success_page_keeps_authority_and_resets_score_and_comments(tmp_path):
     assert "value='Госдума'" in page
     assert "name='score' value='' required" in page
     assert ">ок</textarea>" not in page
+
+
+def test_post_below_10_without_comment_is_rejected_and_not_saved(tmp_path):
+    status, page = _post(tmp_path, {"score": "7", "comments": "  "}, {"document": ACT})
+    assert status == 400
+    assert "При оценке ниже 10 нужен комментарий" in page
+    # Извлечение остаётся на странице, а оценка — в форме для исправления.
+    assert "class='record'" in page
+    assert "name='score' value='7'" in page
+    assert not (tmp_path / "validation" / "reviews.jsonl").exists()
+
+
+def test_post_score_10_without_comment_is_saved(tmp_path):
+    status, page = _post(tmp_path, {"score": "10"}, {"document": ACT})
+    assert status == 200
+    assert "Оценка сохранена в журнал" in page
