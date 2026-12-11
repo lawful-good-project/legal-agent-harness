@@ -99,15 +99,21 @@ _PHONE_CANDIDATE_RE = re.compile(
 _DATE_IN_TEXT_RE = re.compile(
     r"(?<!\d)(?:\d{1,2}[.\-]\d{1,2}[.\-]\d{4}|\d{4}[.\-]\d{1,2}[.\-]\d{1,2})(?!\d)"
 )
-# Длинные токен-подобные строки (>=24 символов, смешанный алфавит).
+# Длинные токен-подобные строки (>=24 символов); решение принимает _redact_token.
 _TOKEN_RE = re.compile(r"\b[A-Za-z0-9_\-\.]{24,}\b")
-# Абсолютные локальные пути (домашние и временные каталоги, диски Windows, ~/):
-# попадают в отчёт из traceback упавшего агента и раскрывают имя пользователя.
+# Части «читаемого» имени: домена (publication.pravo.gov.ru) или
+# snake_case-идентификатора. У случайного токена части длинные или с цифрами.
+_TOKEN_SEPARATOR_RE = re.compile(r"[._\-]+")
+_READABLE_PART_MAX = 15
+# Абсолютные локальные пути (домашние, временные и системные каталоги, диски и
+# сетевые ресурсы Windows, ~/): попадают в отчёт из traceback упавшего агента
+# и раскрывают имя пользователя или устройство машины.
 # Относительные идентификаторы норм вида «гк-рф/ст.1252» и URL не затрагиваются.
 _LOCAL_PATH_RE = re.compile(
     r"(?<![\w./:\\])"
-    r"(?:/(?:Users|home|root|tmp|private|var|mnt|Volumes)(?=[/\s\"']|$)"
-    r"|~(?=/)|[A-Za-z]:\\)"
+    r"(?:/(?:Users|home|root|tmp|private|var|mnt|Volumes|opt|srv|etc|usr|media)"
+    r"(?=[/\s\"']|$)"
+    r"|~(?=/)|[A-Za-z]:\\|\\\\(?=[^\s\\]))"
     # Знак препинания в конце («run.log,», «run.log)») — часть текста, не пути.
     r"(?:[^\s\"'<>|]*[^\s\"'<>|.,;:!?)\]}])?"
 )
@@ -178,6 +184,24 @@ def _redact_phone(match: "re.Match[str]") -> str:
             and (has_prefix or not only_spaces)
         )
     return REDACTION_PLACEHOLDER if is_phone else text
+
+
+def _redact_token(match: "re.Match[str]") -> str:
+    """Заменяет длинную строку, если она похожа на токен.
+
+    Сохраняются только читаемые имена: без цифр, из нескольких коротких частей
+    через «.», «-» или «_» (домен publication.pravo.gov.ru, идентификатор
+    legal_agent_calibration_case). Строки с цифрами (ключи, хеши, hex-ID)
+    и длинные сплошные последовательности букв вырезаются, как и раньше.
+    """
+    text = match.group(0)
+    parts = [part for part in _TOKEN_SEPARATOR_RE.split(text) if part]
+    readable = (
+        len(parts) > 1
+        and not any(ch.isdigit() for ch in text)
+        and all(len(part) <= _READABLE_PART_MAX for part in parts)
+    )
+    return text if readable else REDACTION_PLACEHOLDER
 
 
 def validate_case(case: Any) -> Dict[str, Any]:
@@ -413,7 +437,7 @@ def redact(value: Any) -> Any:
     if isinstance(value, str):
         value = _LOCAL_PATH_RE.sub(REDACTION_PLACEHOLDER, value)
         value = _EMAIL_RE.sub(REDACTION_PLACEHOLDER, value)
-        value = _TOKEN_RE.sub(REDACTION_PLACEHOLDER, value)
+        value = _TOKEN_RE.sub(_redact_token, value)
         value = _PHONE_CANDIDATE_RE.sub(_redact_phone, value)
         return value
     return value
