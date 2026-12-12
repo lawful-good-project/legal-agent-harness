@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import pytest
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
-from legal_agent_harness.validation_app import extract_graph, review_record, append_review, render_form
+from legal_agent_harness.validation_app import build_cases, extract_graph, review_record, append_review, render_form
 
 @pytest.mark.parametrize("article", ["Статью 1259", "Статья 1259", "ст. 1259", "ст 1259"])
 def test_extracts_article_number(article):
@@ -64,6 +64,28 @@ def test_distinguishes_word_insertions_from_structural_additions(text, predicate
     graph = extract_graph("act.txt", text.encode("utf-8"))
     assert [record["predicate"] for record in graph["records"]] == [predicate]
     assert [edge["relation"] for edge in graph["edges"]] == [predicate]
+
+
+@pytest.mark.parametrize("reference, number", [
+    ("статью 12", "12"),
+    ("статью 12.1", "12.1"),
+    ("ст. 12", "12"),
+    ("ст. 12.1", "12.1"),
+    ("СТ.\u00a012.1", "12.1"),
+])
+def test_repeal_article_reference(reference, number):
+    text = f"Признать {reference} утратившей силу."
+    graph = extract_graph("act.txt", text.encode("utf-8"))
+    case, = build_cases(graph)
+    assert case["expected"]["norm_id"] == f"document/article/{number}"
+    assert case["expected"]["predicate"] == "признана_утратившей_силу"
+    assert graph["edges"][0]["relation"] == case["expected"]["predicate"]
+
+
+def test_repeal_does_not_cross_sentence_boundary():
+    text = "Признать статью 12.1 действующей. Утратившей силу считать другую норму."
+    graph = extract_graph("act.txt", text.encode("utf-8"))
+    assert not any(e["relation"] == "признана_утратившей_силу" for e in graph["edges"])
 
 
 def test_extracts_directed_amendment_graph(tmp_path):
