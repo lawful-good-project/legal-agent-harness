@@ -132,7 +132,10 @@ class LocalProcessAdapter(Adapter):
             err = stderr.decode("utf-8", "replace")[:500]
             raise AdapterError(f"процесс завершился с кодом {returncode}: {err}")
 
-        text = stdout.decode("utf-8", "replace").strip()
+        try:
+            text = stdout.decode("utf-8").strip()
+        except UnicodeDecodeError as exc:
+            raise AdapterError("некорректный UTF-8 в stdout") from exc
         if not text:
             raise AdapterError("пустой stdout локального процесса")
         try:

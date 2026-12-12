@@ -13,6 +13,7 @@ provenance, figures, evidence_quote). Лишние поля отбрасываю
 from __future__ import annotations
 
 import copy
+import math
 import re
 from collections import Counter
 from datetime import date
@@ -156,7 +157,11 @@ def _confidence(record: Dict[str, Any]) -> float:
         raise CalibrationError(
             f"{record.get('record_id')}: confidence должен быть числом"
         )
-    return min(1.0, max(0.0, float(value)))
+    if isinstance(value, float) and not math.isfinite(value):
+        raise CalibrationError(
+            f"{record.get('record_id')}: confidence должен быть конечным числом"
+        )
+    return float(min(1.0, max(0.0, value)))
 
 
 def record_to_case(record: Dict[str, Any]) -> Dict[str, Any]:

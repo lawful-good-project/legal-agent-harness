@@ -154,7 +154,7 @@ def test_cli_reports_duplicate_key_without_false_match(tmp_path):
             "--cases",
             str(cases),
             "--command",
-            shlex.join([sys.executable, str(agent)]),
+            shlex.join([sys.executable, "-X", "utf8", str(agent)]),
             "--max-rounds",
             "1",
             "--out",
@@ -176,3 +176,10 @@ def test_cli_reports_duplicate_key_without_false_match(tmp_path):
         e["payload"] for e in result["events"] if e["event"] == "validator_feedback"
     )
     assert "повторяющийся ключ 'predicate'" in feedback["reason"]
+
+
+def test_rejects_invalid_utf8_inside_json_string():
+    script = r"""import sys; sys.stdout.buffer.write(b'{"x":"\xff"}')"""
+    adapter = LocalProcessAdapter([sys.executable, "-c", script])
+    with pytest.raises(AdapterError, match="UTF-8"):
+        adapter.respond({})

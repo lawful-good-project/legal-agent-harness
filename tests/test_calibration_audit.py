@@ -185,3 +185,10 @@ def test_normalize_record_canonicalizes_reversed_clause():
     }
     normalized = normalize_record(record)
     assert normalized["norm"]["norm_id"] == "фз-98-о-коммерческой-тайне/ст.1/ч.1"
+
+
+def test_invalid_ts_is_reported_without_grouping_duplicates():
+    records = [_record(record_id=key, ts=[]) for key in ("a", "b")]
+    report = audit_records(records)
+    assert report["by_code"]["ts"] == 2
+    assert "duplicate_semantic" not in report["by_code"]
