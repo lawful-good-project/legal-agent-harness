@@ -395,6 +395,11 @@ def validate_temporal_consistency(
         errors.append(
             f"effective_to {effective_to} раньше effective_from {effective_from}"
         )
+    elif source_date and effective_to and _is_earlier(effective_to, source_date):
+        # Начало может отсутствовать или быть указано только с точностью до года.
+        errors.append(
+            f"effective_to {effective_to} раньше даты источника {source_date}"
+        )
     return errors
 
 

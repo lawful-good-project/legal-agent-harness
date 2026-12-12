@@ -171,3 +171,16 @@ def test_schema_date_pattern_rejects_impossible_months_and_days():
     # 30 февраля шаблоном не выразить: такую дату отсеивает validate_case.
     for value in ("2017-13", "2017-00", "2017-13-45", "2017-10-32", "2017-10-00"):
         assert not pattern.search(value), value
+
+
+@pytest.mark.parametrize("start", [None, "2017"])
+def test_end_before_source_even_when_start_is_uncertain(start):
+    case = _case(effective_from=start, effective_to="2017-09")
+    assert _chronology_errors(case)
+    with pytest.raises(CaseValidationError, match="effective_to"):
+        validate_case(case)
+
+
+@pytest.mark.parametrize("end", [None, "2017", "2017-10", "2017-10-01", "2018"])
+def test_end_compatible_with_source_without_start(end):
+    assert not _chronology_errors(_case(effective_from=None, effective_to=end))
