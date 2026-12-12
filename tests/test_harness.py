@@ -419,6 +419,65 @@ def test_validate_response_rejects_bad_change_description(value):
         validate_response({"expected": expected})
 
 
+def test_validate_response_rejects_missing_expected():
+    with pytest.raises(ResponseValidationError, match="объект expected"):
+        validate_response({"status": "ok"})
+
+
+def test_validate_response_rejects_empty_norm_id():
+    expected = dict(_case()["expected"], norm_id="")
+    with pytest.raises(
+        ResponseValidationError,
+        match=r"обязательные поля отсутствуют/пусты: \['norm_id'\]",
+    ):
+        validate_response({"expected": expected})
+
+
+def test_validate_response_rejects_missing_confidence():
+    expected = dict(_case()["expected"])
+    del expected["confidence"]
+    with pytest.raises(
+        ResponseValidationError,
+        match=r"обязательные поля отсутствуют/пусты: \['confidence'\]",
+    ):
+        validate_response({"expected": expected})
+
+
+def test_validate_response_rejects_unknown_status():
+    response = {
+        "status": "unknown",
+        "expected": dict(_case()["expected"]),
+    }
+    with pytest.raises(ResponseValidationError, match="недопустимый status"):
+        validate_response(response)
+
+
+def test_validate_response_accepts_valid_answer():
+    response = {
+        "status": "ok",
+        "expected": dict(_case()["expected"]),
+    }
+    assert validate_response(response) is response
+
+
+def test_invalid_status_is_not_approved_even_when_expected_matches():
+    case = _case()
+    response = {"status": "unknown", "expected": dict(case["expected"])}
+    adapter = ReplayAdapter({"case-001": {"response": response}})
+
+    result = run_case(case, adapter, max_rounds=1)
+
+    assert result.approved is False
+    assert result.status == "needs_expert_approval"
+    feedback = next(
+        event["payload"]
+        for event in result.events
+        if event["event"] == "validator_feedback"
+    )
+    assert feedback["ok"] is False
+    assert "недопустимый status" in feedback["reason"]
+
+
 def test_unknown_response_field_is_not_approved():
     case = _case()
     wrong = dict(case["expected"], effective_form="2017-10-01")
