@@ -85,19 +85,34 @@ def test_text_from_html_removes_scripts():
     assert "bad()" not in text
 
 
-def test_text_from_docx_keeps_paragraphs():
-    xml = (
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-        "<w:body><w:p><w:r><w:t>Статья 1259</w:t></w:r></w:p>"
-        "<w:p><w:r><w:t>Пункт 1</w:t></w:r></w:p></w:body></w:document>"
-    )
+def _docx(xml):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("word/document.xml", xml)
-    text = text_from_bytes("act.docx", buffer.getvalue())
-    assert "Статья 1259" in text
-    assert "Пункт 1" in text
-    assert "\n" in text
+    return buffer.getvalue()
+
+
+def test_text_from_docx_preserves_split_words_and_layout():
+    xml = """
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      <w:body>
+        <w:p>
+          <w:r><w:t>Статья 12</w:t></w:r>
+          <w:r><w:rPr><w:b/></w:rPr><w:t>59</w:t></w:r>
+        </w:p>
+        <w:p><w:r><w:t>А</w:t><w:tab/><w:t>Б</w:t><w:br/>
+          <w:t xml:space="preserve"> В &amp; Г</w:t></w:r></w:p>
+      </w:body>
+    </w:document>
+    """
+    assert text_from_bytes("act.docx", _docx(xml)).splitlines() == [
+        "Статья 1259", "А\tБ", " В & Г",
+    ]
+
+
+def test_docx_with_invalid_xml_raises_document_error():
+    with pytest.raises(DocumentError, match="DOCX"):
+        text_from_bytes("act.docx", _docx("<document>"))
 
 
 def test_text_from_rtf_handles_unicode_escapes():
