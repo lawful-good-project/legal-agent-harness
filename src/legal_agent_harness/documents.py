@@ -13,6 +13,7 @@ PDF, TXT, MD, CSV, XML, HTML, DOCX и RTF. Для PDF с текстовым сл
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import html
 import io
@@ -218,6 +219,10 @@ def _rtf_like(data: bytes) -> bool:
 
 
 def _decode_text(data: bytes) -> str:
+    if data.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        return data.decode("utf-32", errors="replace")
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return data.decode("utf-16", errors="replace")
     for encoding in ("utf-8-sig", "utf-8", "cp1251", "koi8-r"):
         try:
             return data.decode(encoding)
