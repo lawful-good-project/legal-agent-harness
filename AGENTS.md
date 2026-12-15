@@ -50,6 +50,11 @@
 - `tools/pravo_dataset.py` — датасет «норма → изменение» из pravo.gov.ru и
   локальных документов (схема как у norm-change-ru-full).
 - `docs/PRAVO-DATASET.md` — описание датасета и ограничений источников.
+- `tools/ips_scraper.py` — консолидированные редакции из IPS
+  `pravo.gov.ru/proxy/ips/` (`nd`/`rdk`): кодексы, акты до 2011 г., реестр
+  редакций; выгрузка в формате `pravo_scraper`.
+- `tools/ips_pdf.py` — PDF без зависимостей (встроенный TrueType-шрифт).
+- `docs/IPS-SCRAPER.md` — описание IPS-загрузчика и ограничений.
 
 ## Соглашения
 

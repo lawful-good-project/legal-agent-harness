@@ -51,6 +51,8 @@ tests/test_harness.py
 docs/EXTRACTION-POLICY.md
 docs/DATASET-AUDIT.md
 tools/pravo_scraper.py
+tools/ips_scraper.py
+tools/ips_pdf.py
 .opencode/skills/legal-agent-calibration-harness/SKILL.md
 ```
 
@@ -241,8 +243,9 @@ python scripts/run_harness.py audit-calibrations records.jsonl \
 
 ## Поиск и скачивание актов
 
-Сеть использует только отдельный инструмент `tools/pravo_scraper.py`; сам
-harness остаётся офлайн.
+Сеть используют только отдельные инструменты `tools/pravo_scraper.py`
+(портал публикаций) и `tools/ips_scraper.py` (IPS); сам harness остаётся
+офлайн.
 
 ```bash
 # Поиск по названию и дате акта, только метаданные
@@ -263,6 +266,17 @@ python tools/pravo_scraper.py \
 
 `--output` — новый пустой каталог. Инструмент пишет `manifest.json`,
 `documents/*.json` и, если PDF не отключён, `pdf/*.pdf`.
+
+Кодексы и акты до ноября 2011 года на портале публикаций отсутствуют; их
+консолидированные редакции берутся из IPS по номеру `nd`:
+
+```bash
+python tools/ips_scraper.py --nd 102110716 --output out/ips_gk4 --pdf
+python tools/ips_scraper.py --nd 102110716 --all-editions --output out/ips_gk4_all
+python tools/pravo_dataset.py --from-scraper out/ips_gk4_all --out out/ips_dataset
+```
+
+Подробности — в `docs/IPS-SCRAPER.md`.
 
 ## Датасет «норма → изменение» из pravo.gov.ru и локальных файлов
 
