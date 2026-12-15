@@ -398,6 +398,27 @@ def validate_temporal_consistency(
     return errors
 
 
+def _check_change_end_before_source(
+    case: Dict[str, Any], response: Dict[str, Any]
+) -> List[str]:
+    """Изменение не могло завершиться до вступления изменяющего акта в силу.
+
+    В отличие от проверок validate_temporal_consistency, эта применяется
+    только к ответу агента в run_case: обратная сила закона встречается,
+    поэтому кейс целиком не запрещается, но конфликт не даёт автоматически
+    одобрить ответ и отправляет его на экспертную проверку. Отсутствие дат
+    не считается ошибкой.
+    """
+    source_date = case.get("source", {}).get("effective_date")
+    effective_to = response.get("expected", {}).get("effective_to")
+    if source_date and effective_to and _is_earlier(effective_to, source_date):
+        return [
+            f"effective_to {effective_to} раньше даты источника {source_date}: "
+            "изменение завершилось до вступления акта в силу"
+        ]
+    return []
+
+
 def redact(value: Any) -> Any:
     """Рекурсивно вырезает токены/секреты/email/локальные пути из событий."""
     if isinstance(value, dict):
@@ -566,6 +587,7 @@ def run_case(
             mismatched_values[field] = values
 
         reasons = validate_temporal_consistency(case, response)
+        reasons += _check_change_end_before_source(case, response)
         if mismatched_fields:
             reasons.append(f"Расхождения в полях {', '.join(mismatched_fields)}")
         matched = not reasons
