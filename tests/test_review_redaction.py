@@ -129,7 +129,9 @@ def test_cli_session_id_has_no_filename(tmp_path, capsys):
     document = tmp_path / "ivanov@example.com_акт.txt"
     document.write_text(DOCUMENT, encoding="utf-8")
     journal = tmp_path / "reviews.jsonl"
-    assert cli.main([str(document), "--score", "7", "--journal", str(journal)]) == 0
+    assert cli.main(
+        [str(document), "--score", "7", "--comments", "неверная дата", "--journal", str(journal)]
+    ) == 0
     capsys.readouterr()
     review = json.loads(journal.read_text(encoding="utf-8"))
     assert "ivanov@example.com" not in review["session_id"]
@@ -169,3 +171,20 @@ def test_journal_and_published_payload_are_clean(tmp_path, monkeypatch):
             assert leak not in text
         assert "document/article/1252" in text
         assert review["document"]["sha256"] in text
+
+
+def test_cli_score_below_10_without_comment_fails_without_journal(tmp_path, capsys):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "launch_validation_app",
+        Path(__file__).parents[1] / "scripts" / "launch_validation_app.py",
+    )
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    document = tmp_path / "act.txt"
+    document.write_text(DOCUMENT, encoding="utf-8")
+    journal = tmp_path / "reviews.jsonl"
+    assert cli.main([str(document), "--score", "3", "--journal", str(journal)]) == 1
+    assert "При оценке ниже 10 нужен комментарий" in capsys.readouterr().err
+    assert not journal.exists()

@@ -14,7 +14,8 @@ def main(argv=None):
     print(json.dumps(graph,ensure_ascii=False,indent=2))
     if a.score is not None:
         # Имя файла может содержать ПДн и уходит в путь файла на HF — как в веб-форме, берём uuid.
-        review=review_record(graph,a.score,a.comments,"review-"+uuid.uuid4().hex[:12])
+        try: review=review_record(graph,a.score,a.comments,"review-"+uuid.uuid4().hex[:12])
+        except ValueError as exc: print(f"ОШИБКА: {exc}",file=sys.stderr); return 1
         append_review(a.journal,review)
         if a.publish: print(publish_hf(review,a.hf_token))
     return 0
