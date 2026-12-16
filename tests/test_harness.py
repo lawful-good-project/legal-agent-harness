@@ -548,6 +548,14 @@ def _python_agent(code, **kwargs):
     return LocalProcessAdapter([sys.executable, "-c", code], **kwargs)
 
 
+@pytest.mark.parametrize("limit", [0, True, 1.5, "2"])
+def test_run_case_rejects_invalid_round_limit(limit):
+    adapter = _CountingAdapter([])
+    with pytest.raises(HarnessError, match="max_rounds"):
+        run_case(_case(), adapter, max_rounds=limit)
+    assert adapter.calls == 0
+
+
 def test_run_case_does_not_pass_expected_to_adapter():
     case = _amendment_case()
     seen = []
