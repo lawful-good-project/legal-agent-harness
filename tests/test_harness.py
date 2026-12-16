@@ -285,6 +285,41 @@ def test_temporal_consistency_rejects_date_before_source():
     assert "раньше даты источника" in errors[0]
 
 
+def test_run_case_rejects_change_ended_before_source():
+    # Ответ агента с effective_to раньше даты источника не может быть одобрен
+    # автоматически: изменение не могло завершиться до вступления акта в силу.
+    case = _amendment_case()
+    answer = {
+        "status": "ok",
+        "expected": dict(case["expected"], effective_to="2017-09-30"),
+    }
+    result = run_case(case, ReplayAdapter({case["case_id"]: {"response": answer}}))
+    assert result.approved is False
+    assert result.needs_expert_approval is True
+    feedback = [e for e in result.events if e["event"] == "validator_feedback"][-1]
+    assert "завершилось до вступления акта в силу" in feedback["payload"]["reason"]
+
+
+def test_run_case_accepts_change_end_at_month_precision():
+    # effective_to «2017-10» не раньше даты источника «2017-10-01»: день
+    # окончания внутри октября неизвестен, противоречия нет.
+    case = _amendment_case()
+    case["expected"]["effective_to"] = "2017-10"
+    answer = {"status": "ok", "expected": dict(case["expected"])}
+    result = run_case(case, ReplayAdapter({case["case_id"]: {"response": answer}}))
+    assert result.approved is True
+    assert result.rounds == 1
+
+
+def test_run_case_accepts_missing_change_end():
+    # Отсутствие effective_to не считается ошибкой.
+    case = _amendment_case()
+    answer = {"status": "ok", "expected": dict(case["expected"], effective_to=None)}
+    result = run_case(case, ReplayAdapter({case["case_id"]: {"response": answer}}))
+    assert result.approved is True
+    assert result.rounds == 1
+
+
 def test_amendment_predicate_must_be_canonical():
     case = _amendment_case()
     case["expected"]["predicate"] = "упомянута"
