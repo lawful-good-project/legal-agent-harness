@@ -73,6 +73,13 @@ def test_discover_documents_rejects_missing_path(tmp_path):
         discover_documents([str(tmp_path / "missing")])
 
 
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"])
+def test_text_from_unicode_bom(encoding):
+    text = "Статья 1.\nПункт 2"
+    data = ("\ufeff" + text).encode(encoding)
+    assert text_from_bytes("act.txt", data) == text
+
+
 def test_text_from_cp1251_txt():
     data = "Статья 1259. Охрана".encode("cp1251")
     assert "Статья 1259" in text_from_bytes("act.txt", data)
