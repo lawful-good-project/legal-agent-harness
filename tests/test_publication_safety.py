@@ -74,6 +74,12 @@ def test_regression_traceback_paths_not_in_result():
         "/tmp/ivanov/agent.py",
         "C:\\Users\\ivanov\\agent.py",
         "~/ivanov/agent.py",
+        "/opt/ivanov/agent.py",
+        "/srv/ivanov/agent.py",
+        "/etc/ivanov/agent.conf",
+        "/usr/local/ivanov/agent.py",
+        "/media/ivanov/usb/agent.py",
+        "\\\\ivanov-pc\\share\\agent.py",
     ],
 )
 def test_redact_local_paths(path):
@@ -105,10 +111,29 @@ def test_redact_keeps_punctuation_after_path(text, expected):
         "ст. 2 п. 3",
         "(a)(1)",
         "https://example.org/home/doc",
+        "https://example.org/etc/opt/doc",
+        "и/или",
+        "http://publication.pravo.gov.ru/document/0001202311020002",
+        "legal_agent_calibration_case",
+        "lawful-good-project/legal-agent-calibrations",
     ],
 )
 def test_redact_keeps_legal_identifiers(value):
     assert redact(value) == value
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "hf_" + "A1b2" * 8,
+        "a3f9c2e1b7d4a3f9c2e1b7d4a3f9c2e1",
+        "ghp_abcdefghijklmnopqrstuvwxyzABCD",
+        "sk-proj-abcdefghijklmnopqrstuvwxyz",
+        "abcdefghijklmnopqrstuvwxyzabcd",
+    ],
+)
+def test_redact_still_removes_token_like_strings(token):
+    assert redact(f"ключ {token} в логе") == "ключ [REDACTED] в логе"
 
 
 def test_cli_report_of_failed_agent_has_no_local_paths(tmp_path):
