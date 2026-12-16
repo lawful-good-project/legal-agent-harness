@@ -1,4 +1,4 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 # Все аргументы передаются Python CLI; без аргументов показывается --help.
 $ErrorActionPreference = 'Stop'
 
@@ -66,8 +66,11 @@ try {
     $taskDefaults = @()
     $taskHelp = ($taskUserArguments -contains '--help') -or ($taskUserArguments -contains '-h')
     $taskMetadataOnly = Test-PravoOption $taskUserArguments '--metadata-only'
+    $taskIpsMode = (Test-PravoOption $taskUserArguments '--nd') -or
+        (Test-PravoOption $taskUserArguments '--url') -or
+        (Test-PravoOption $taskUserArguments '--from-html')
     $taskScanBudget = Get-PravoScanBudget $taskUserArguments
-    if (-not $taskHelp -and (-not $taskMetadataOnly -or $taskScanBudget -gt 0)) {
+    if (-not $taskHelp -and -not $taskIpsMode -and (-not $taskMetadataOnly -or $taskScanBudget -gt 0)) {
         $taskConfigPath = Join-Path $taskRoot 'out\deps\pravo-tools.json'
         if (-not (Test-Path -LiteralPath $taskConfigPath)) {
             throw 'Сначала выполните scripts/setup_pravo.ps1: OCR-зависимости не настроены.'

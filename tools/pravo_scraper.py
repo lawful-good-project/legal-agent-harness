@@ -21,6 +21,9 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ips_scraper
+
 # --- Настройки ---------------------------------------------------------------
 
 HOST = "publication.pravo.gov.ru"
@@ -1306,9 +1309,12 @@ def collect(
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        description="Загрузка НПА и кандидатов в связи изменений с pravo.gov.ru"
+        description=(
+            "Загрузка НПА с publication.pravo.gov.ru и из IPS pravo.gov.ru/proxy/ips/ "
+            "(кодексы, акты до 2011 г., консолидированные редакции)"
+        )
     )
-    selection = parser.add_mutually_exclusive_group(required=True)
+    selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
         "--eo-number",
         action="append",
@@ -1320,6 +1326,57 @@ def build_parser():
     selection.add_argument(
         "--query",
         help="поиск по названию/реквизитам в заголовке акта (параметр Name)",
+    )
+    ips_source = parser.add_mutually_exclusive_group()
+    ips_source.add_argument(
+        "--nd",
+        help="IPS: номер документа (nd); кодексы и акты до ноября 2011 г.",
+    )
+    ips_source.add_argument(
+        "--url",
+        help="IPS: ссылка вида http://pravo.gov.ru/proxy/ips/?docbody=&nd=…",
+    )
+    parser.add_argument(
+        "--from-html",
+        type=Path,
+        help="IPS офлайн: сохранённая версия для печати, HTML/MHTML (cp1251)",
+    )
+    parser.add_argument(
+        "--rdk",
+        type=int,
+        action="append",
+        help="IPS: номер редакции; можно повторить (по умолчанию последняя готовая)",
+    )
+    parser.add_argument(
+        "--all-editions", action="store_true", help="IPS: все готовые редакции"
+    )
+    parser.add_argument(
+        "--include-not-ready",
+        action="store_true",
+        help="IPS: включать редакции с пометкой «не готова»",
+    )
+    parser.add_argument(
+        "--card", type=Path, help="IPS офлайн: сохранённая карточка ?docbody="
+    )
+    parser.add_argument(
+        "--images-dir", type=Path, help="IPS офлайн: каталог картинок"
+    )
+    parser.add_argument(
+        "--no-images", action="store_true", help="IPS: не загружать картинки"
+    )
+    parser.add_argument(
+        "--pdf", action="store_true", help="IPS: собрать PDF каждой редакции"
+    )
+    parser.add_argument(
+        "--font", help="IPS/PDF: TrueType-шрифт с кириллицей (.ttf)"
+    )
+    parser.add_argument(
+        "--font-bold", help="IPS/PDF: жирный TrueType-шрифт для заголовков"
+    )
+    parser.add_argument(
+        "--https",
+        action="store_true",
+        help="IPS: HTTPS вместо HTTP (IPS по HTTPS часто недоступен)",
     )
     parser.add_argument(
         "--published-to", help="конец периода, ГГГГ-ММ-ДД (включительно)"
@@ -1516,9 +1573,72 @@ def build_query(parser, args):
     return query
 
 
+def ips_requested(args):
+    return bool(args.nd or args.url or args.from_html)
+
+
+def validate_mode(parser, args):
+    """Один запуск — либо портал публикаций, либо IPS."""
+    portal = bool(args.eo_number or args.published_from or args.query)
+    ips = ips_requested(args)
+    if portal and ips:
+        parser.error("нельзя смешивать параметры портала публикаций и IPS")
+    if not portal and not ips:
+        parser.error(
+            "нужен --eo-number, --published-from/--query или IPS --nd/--url/--from-html"
+        )
+
+
+def ips_argv(args):
+    """Параметры в формате CLI tools/ips_scraper.py."""
+    argv = []
+    if args.nd:
+        argv += ["--nd", args.nd]
+    if args.url:
+        argv += ["--url", args.url]
+    if args.from_html:
+        argv += ["--from-html", str(args.from_html)]
+    if args.card:
+        argv += ["--card", str(args.card)]
+    for rdk in args.rdk or ():
+        argv += ["--rdk", str(rdk)]
+    if args.all_editions:
+        argv.append("--all-editions")
+    if args.include_not_ready:
+        argv.append("--include-not-ready")
+    if args.images_dir:
+        argv += ["--images-dir", str(args.images_dir)]
+    if args.no_images:
+        argv.append("--no-images")
+    if args.pdf:
+        argv.append("--pdf")
+    if args.font:
+        argv += ["--font", args.font]
+    if args.font_bold:
+        argv += ["--font-bold", args.font_bold]
+    if args.https:
+        argv.append("--https")
+    if args.no_proxy:
+        argv.append("--no-proxy")
+    argv += [
+        "--delay",
+        str(args.delay),
+        "--timeout",
+        str(args.timeout),
+        "--retries",
+        str(args.retries),
+        "--output",
+        str(args.output),
+    ]
+    return argv
+
+
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+    validate_mode(parser, args)
+    if ips_requested(args):
+        return ips_scraper.main(ips_argv(args))
     validate_args(parser, args)
     query = build_query(parser, args)
     try:

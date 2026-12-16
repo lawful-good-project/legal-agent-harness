@@ -243,9 +243,9 @@ python scripts/run_harness.py audit-calibrations records.jsonl \
 
 ## Поиск и скачивание актов
 
-Сеть используют только отдельные инструменты `tools/pravo_scraper.py`
-(портал публикаций) и `tools/ips_scraper.py` (IPS); сам harness остаётся
-офлайн.
+Сеть использует только инструмент `tools/pravo_scraper.py` (портал
+публикаций и IPS); `tools/ips_scraper.py` — реализация IPS-режима и
+отдельный CLI для него. Сам harness остаётся офлайн.
 
 ```bash
 # Поиск по названию и дате акта, только метаданные
@@ -276,14 +276,21 @@ python tools/pravo_scraper.py \
 увеличивается до их числа, при меньшем `--limit` — ошибка.
 
 Кодексы и акты до ноября 2011 года на портале публикаций отсутствуют; их
-консолидированные редакции берутся из IPS по номеру `nd`:
+консолидированные редакции берутся из IPS по номеру `nd` через тот же
+`pravo_scraper.py`:
 
 ```bash
-python tools/ips_scraper.py --nd 102110716 --output out/ips_gk4 --pdf
-python tools/ips_scraper.py --nd 102110716 --all-editions --output out/ips_gk4_all
+python tools/pravo_scraper.py --nd 102110716 --output out/ips_gk4 --pdf
+python tools/pravo_scraper.py --nd 102110716 --all-editions --output out/ips_gk4_all
+python tools/pravo_scraper.py \
+  --url "http://pravo.gov.ru/proxy/ips/?docbody=&nd=102033239" \
+  --output out/ips_gk1
 python tools/pravo_dataset.py --from-scraper out/ips_gk4_all --out out/ips_dataset
 ```
 
+Реестр редакций включает и записи «не готова»; `--include-not-ready`
+добавляет их в выборку. `--from-html` принимает сохранённые HTML и MHTML
+(cp1251). Режимы портала публикаций и IPS в одном запуске не смешиваются.
 Подробности — в `docs/IPS-SCRAPER.md`.
 
 ## Датасет «норма → изменение» из pravo.gov.ru и локальных файлов

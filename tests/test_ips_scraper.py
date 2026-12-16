@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import struct
@@ -535,3 +536,126 @@ def test_multi_class_notes_and_repealed_paragraphs():
     ]
     third = next(b for b in parsed["blocks"] if b["text"] == "третий абзац;")
     assert third["paragraph"] == 4
+
+
+CARD_NOT_READY_HTML = """<html><head><title>Гражданский кодекс</title></head><body>
+<select name="doc_editions" onchange="x">
+<option value='0,102033239'>Исходная редакция</option>
+<option value='1,102033239' class='blue'>1 - от 20.02.1996 № 18-ФЗ (изм.)</option>
+<option value='n' class='blue'>51 - от 28.11.2011 № 337-ФЗ (изм.)(не готова)</option>
+<option disabled>от 23.12.2003 № 177-ФЗ (не готова)</option>
+</select></body></html>"""
+
+
+def test_card_keeps_not_ready_editions():
+    card = ips_scraper.parse_card(CARD_NOT_READY_HTML.encode("cp1251"))
+    assert [e["rdk"] for e in card["editions"]] == [0, 1, 51]
+    skipped = card["editions"][2]
+    assert skipped["nd"] == "102033239"
+    assert skipped["not_ready"] is True
+    assert skipped["act_date"] == "2011-11-28"
+    assert skipped["act_number"] == "337-ФЗ"
+    assert [rdk for rdk, _ in ips_scraper.select_editions(card["editions"], None, True, False)] == [0, 1]
+    assert [rdk for rdk, _ in ips_scraper.select_editions(card["editions"], None, True, True)] == [0, 1, 51]
+
+
+# Новая разметка IPS: подстатья «123.7-1» и утратившие силу статьи в пометках.
+HYPHEN_ARTICLE_HTML = (
+    "<html><body><span>Федеральный закон от 19.12.2006 г. № 237-ФЗ "
+    '("Парламентская газета" от 22.12.2006 г.)</span><hr />'
+    "<table><tr><td>По состоянию на 15.12.2026 г.</td></tr></table>"
+    '<html><body><p class="H">Статья 1. Первая</p><p>Текст.</p>'
+    '<p class="H">Статья 1<span class="W9">2-1</span>. Подстатья</p><p>Текст.</p>'
+    '<p class="H">Статья 4. Последняя</p><p>Текст.</p>'
+    '<p class="I">2. (Статья 2)</p>'
+    '<p><span class="mark">(Подпараграф утратил силу - Федеральный закон '
+    '<a href="k6clnthook://&amp;nd=102349620">от 05.05.2014 № 99-ФЗ</a>)</span></p>'
+    '<p class="I">3. (Статьи 3, 4)</p>'
+    '<p><span class="mark">(Подпараграф утратил силу - Федеральный закон '
+    '<a href="k6clnthook://&amp;nd=102349620">от 05.05.2014 № 99-ФЗ</a>)</span></p>'
+    '<p>№ 237-ФЗ</p></body></html></body></html>'
+)
+
+
+def test_superscript_hyphen_article_and_repealed_mentions():
+    parsed = ips_scraper.parse_document(HYPHEN_ARTICLE_HTML.encode("cp1251"))
+    heading = next(b for b in parsed["blocks"] if b["text"].startswith("Статья 1.2-1"))
+    assert heading["text"] == "Статья 1.2-1. Подстатья"
+    assert heading["article"] == "1.2-1"
+    completeness = parsed["completeness"]
+    assert completeness["last_article"] == "4"
+    assert completeness["missing_articles"] == []
+    assert completeness["signature_found"] and completeness["complete"]
+
+
+def test_parse_mhtml_contains_same_document():
+    html_b64 = base64.b64encode(PRINT_HTML.encode("cp1251")).decode("ascii")
+    mhtml = (
+        b"From: <Saved by Blink>\r\n"
+        b"MIME-Version: 1.0\r\n"
+        b'Content-Type: multipart/related; boundary="----boundary"\r\n\r\n'
+        b"------boundary\r\n"
+        b"Content-Type: text/html; charset=windows-1251\r\n"
+        b"Content-Transfer-Encoding: base64\r\n\r\n"
+        + html_b64.encode("ascii")
+        + b"\r\n------boundary--\r\n"
+    )
+    plain = ips_scraper.parse_document(PRINT_HTML.encode("cp1251"))
+    parsed = ips_scraper.parse_document(mhtml)
+    assert parsed["requisites"] == plain["requisites"]
+    assert parsed["blocks"] == plain["blocks"]
+    assert parsed["completeness"] == plain["completeness"]
+
+
+def test_pravo_scraper_entrypoint_uses_ips_offline(tmp_path, capsys):
+    import pravo_scraper
+
+    html_b64 = base64.b64encode(PRINT_HTML.encode("cp1251")).decode("ascii")
+    mhtml = (
+        b"MIME-Version: 1.0\r\n"
+        b'Content-Type: multipart/related; boundary="----b"\r\n\r\n'
+        b"------b\r\n"
+        b"Content-Type: text/html; charset=windows-1251\r\n"
+        b"Content-Transfer-Encoding: base64\r\n\r\n"
+        + html_b64.encode("ascii")
+        + b"\r\n------b--\r\n"
+    )
+    html_path = tmp_path / "print.mht"
+    html_path.write_bytes(mhtml)
+    card_path = tmp_path / "card.html"
+    card_path.write_bytes(CARD_HTML.encode("cp1251"))
+    code = pravo_scraper.main(
+        [
+            "--nd",
+            ND,
+            "--rdk",
+            "3",
+            "--from-html",
+            str(html_path),
+            "--card",
+            str(card_path),
+            "--no-images",
+            "--output",
+            str(tmp_path / "out"),
+        ]
+    )
+    assert code == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["status"] == "completed" and summary["nd"] == ND
+    assert (tmp_path / "out" / "manifest.json").exists()
+
+
+def test_pravo_scraper_rejects_mixed_sources(tmp_path):
+    import pravo_scraper
+
+    with pytest.raises(SystemExit):
+        pravo_scraper.main(
+            [
+                "--query",
+                "Гражданский кодекс",
+                "--nd",
+                ND,
+                "--output",
+                str(tmp_path / "out"),
+            ]
+        )

@@ -50,6 +50,7 @@ import re
 import sys
 import time
 from datetime import date, datetime, timezone
+from email import message_from_bytes
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError
@@ -272,23 +273,69 @@ ACT = re.compile(
 )
 
 
+def decode_markup(raw):
+    """HTML/MHTML (cp1251) → текст. MHTML разбирается стандартным email-пакетом."""
+    if isinstance(raw, str):
+        return raw
+    head = raw[:4096].lower()
+    if b"mime-version:" in head or b"content-type: multipart/" in head:
+        message = message_from_bytes(raw)
+        parts = message.walk() if message.is_multipart() else [message]
+        for part in parts:
+            if part.get_content_type() != "text/html":
+                continue
+            payload = part.get_payload(decode=True)
+            if payload is None:
+                payload = (part.get_payload() or "").encode(ENCODING, "replace")
+            charset = part.get_content_charset() or ENCODING
+            try:
+                return payload.decode(charset, "replace")
+            except LookupError:
+                return payload.decode(ENCODING, "replace")
+        raise ScraperError("В MHTML не найдена HTML-часть")
+    return raw.decode(ENCODING, "replace")
+
+
 # --- Карточка: реестр редакций ----------------------------------------------
 
-EDITION_OPTION = re.compile(
-    r"<option\s+value=['\"]?(\d+),(\d+)['\"]?[^>]*>(.*?)</option>",
-    re.IGNORECASE | re.DOTALL,
-)
+EDITION_OPTION = re.compile(r"<option\b([^>]*)>(.*?)</option>", re.IGNORECASE | re.DOTALL)
+EDITION_VALUE = re.compile(r"""value\s*=\s*['"]?([^'"\s>]+)""", re.IGNORECASE)
+EDITION_RDK = re.compile(r"^\s*(\d+)\s*[-–—]")
 
 
 def parse_card(raw):
     """Название и реестр редакций из ``?docbody=``."""
-    text = raw.decode(ENCODING, "replace") if isinstance(raw, bytes) else raw
+    text = decode_markup(raw)
     title = re.search(r"(?is)<title>(.*?)</title>", text)
     select = re.search(
         r'(?is)<select[^>]*name="doc_editions"[^>]*>(.*?)</select>', text
     )
+    options = EDITION_OPTION.findall(select.group(1) if select else "")
+    # У «не готовых» редакций value='n', поэтому nd берём из соседних option.
+    fallback_nd = None
+    for attrs, _ in options:
+        found = EDITION_VALUE.search(attrs)
+        value = found.group(1) if found else ""
+        pair = re.fullmatch(r"(\d+),(\d+)", value)
+        if pair:
+            fallback_nd = pair.group(2)
+            break
+    if fallback_nd is None:
+        found = re.search(r"[?&]nd=(\d{6,12})", text)
+        fallback_nd = found.group(1) if found else None
     editions = []
-    for rdk, nd, label in EDITION_OPTION.findall(select.group(1) if select else ""):
+    for attrs, label in options:
+        found = EDITION_VALUE.search(attrs)
+        value = found.group(1) if found else ""
+        pair = re.fullmatch(r"(\d+),(\d+)", value)
+        if pair:
+            rdk, nd = pair.group(1), pair.group(2)
+        else:
+            numbered = EDITION_RDK.match(html.unescape(re.sub(r"<[^>]+>", " ", label)))
+            if not numbered or fallback_nd is None:
+                # Служебная строка без номера редакции пропускается.
+                continue
+            rdk, nd = numbered.group(1), fallback_nd
         label = squash(html.unescape(re.sub(r"<[^>]+>", " ", label)))
         act = ACT.search(label)
         editions.append(
@@ -476,7 +523,7 @@ def _runs_text(runs, notes=True):
         text = run["text"]
         if run["sup"]:
             piece = squash(text)
-            if piece.isdigit() and out.rstrip()[-1:].isdigit():
+            if re.fullmatch(r"\d+(?:-\d+)*", piece) and out.rstrip()[-1:].isdigit():
                 out = out.rstrip() + "." + piece
                 continue
         out += text
@@ -484,7 +531,7 @@ def _runs_text(runs, notes=True):
 
 
 # Старые редакции пишут надстрочный номер через дефис: «Статья 1231-1.».
-HEAD_ARTICLE = re.compile(r"^Статья\s+(\d+(?:[.-]\d+)?)\s*\.?")
+HEAD_ARTICLE = re.compile(r"^Статья\s+(\d+(?:[.-]\d+)*)\s*\.?")
 HEAD_CHAPTER = re.compile(r"^Глава\s+(\d+(?:\.\d+)?)\s*\.?")
 HEAD_SECTION = re.compile(r"^(?:РАЗДЕЛ|Раздел)\s+([IVXLC]+)\b")
 HEAD_PARAGRAPH = re.compile(r"^§\s*(\d+(?:\.\d+)?)\s*\.")
@@ -496,6 +543,13 @@ REPEALED_PARAGRAPH = re.compile(
     r"^\(?\s*(?:абзац\b[\s.]*\(?\s*|часть\s+)?утратил\w*\s+силу", re.IGNORECASE
 )
 REPEALED_RANGE = re.compile(r"\(Статьи\s+(\d+)\s*-\s*(\d+)\)")
+REPEALED_ONE = re.compile(r"^\(Статья\s+(\d+(?:[.-]\d+)*)\)$")
+REPEALED_LIST = re.compile(r"^\(Статьи\s+([\d\s,.-]+)\)$")
+
+
+def normalize_article(value):
+    """Старая запись «1231-1» → «1231.1»; новая «123.7-1» сохраняется."""
+    return value.replace("-", ".") if "." not in value else value
 
 STYLE_BY_CLASS = {
     "H": "heading",
@@ -756,7 +810,7 @@ def split_preformatted(block):
 
 def parse_document(raw):
     """HTML версии для печати → шапка, блоки с координатами, правки, полнота."""
-    text = raw.decode(ENCODING, "replace") if isinstance(raw, bytes) else raw
+    text = decode_markup(raw)
     replacement_chars = text.count("\ufffd")
     parser = _PrintParser()
     parser.feed(text)
@@ -814,7 +868,7 @@ def parse_document(raw):
                 )
             elif match := HEAD_ARTICLE.match(clean):
                 position.update(
-                    article=match.group(1).replace("-", "."),
+                    article=normalize_article(match.group(1)),
                     point=None,
                     subpoint=None,
                     paragraph=0,
@@ -964,11 +1018,17 @@ def check_completeness(text, blocks, requisites):
     ends_html = text.rstrip().lower().endswith("</html>")
     articles, covered = [], set()
     for block in blocks:
-        if block["kind"] != "heading":
-            continue
-        if match := HEAD_ARTICLE.match(block["text"]):
-            articles.append(match.group(1).replace("-", "."))
+        if block["kind"] == "heading" and (
+            match := HEAD_ARTICLE.match(block["text"])
+        ):
+            article = normalize_article(match.group(1))
+            articles.append(article)
+            covered.add(int(re.split(r"[.-]", article)[0]))
+        candidate = re.sub(r"^\d+(?:\.\d+)?\.\s*", "", block["text"]).strip()
+        if match := REPEALED_ONE.match(candidate):
             covered.add(int(re.split(r"[.-]", match.group(1))[0]))
+        elif match := REPEALED_LIST.match(candidate):
+            covered.update(int(number) for number in re.findall(r"\d+", match.group(1)))
         for start, end in REPEALED_RANGE.findall(block["text"]):
             covered.update(range(int(start), int(end) + 1))
     missing = []
@@ -1479,7 +1539,10 @@ def build_parser():
     parser.add_argument(
         "--from-html",
         type=Path,
-        help="офлайн: сохранённая версия для печати (?docview…print=1), cp1251",
+        help=(
+            "офлайн: сохранённая версия для печати (?docview…print=1), "
+            "HTML или MHTML, cp1251"
+        ),
     )
     parser.add_argument(
         "--output", type=Path, required=True, help="новый пустой каталог"
@@ -1555,7 +1618,7 @@ def main(argv=None):
                 nd = editions[0]["nd"] if editions else None
             if not nd:
                 # Ссылки k6clnthook ведут на изменяющие акты, а не на документ.
-                page = args.from_html.read_bytes().decode(ENCODING, "replace")
+                page = decode_markup(args.from_html.read_bytes())
                 page = re.sub(r"k6clnthook://[^\"'>]*", "", page)
                 found = re.search(r"nd=(\d{6,12})", page)
                 nd = found.group(1) if found else None

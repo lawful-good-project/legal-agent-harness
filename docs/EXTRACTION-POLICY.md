@@ -146,7 +146,8 @@
 
 ## 7. Поиск, скачивание и локальный корпус
 
-Инструмент загрузки — `tools/pravo_scraper.py`. Сеть использует только он;
+Инструмент загрузки — `tools/pravo_scraper.py` (портал публикаций и IPS).
+Сеть использует только он и реализация IPS-режима `tools/ips_scraper.py`;
 сам harness остаётся офлайн.
 
 ```bash
@@ -165,6 +166,10 @@ python tools/pravo_scraper.py \
 # Конкретный акт по номеру публикации (16 цифр)
 python tools/pravo_scraper.py \
   --eo-number 0001202212050001 --output out/act
+
+# Кодексы и акты до 11.2011 из IPS: номер nd или ссылка IPS
+python tools/pravo_scraper.py \
+  --nd 102033239 --output out/ips_gk1
 ```
 
 Каталог `--output` должен быть новым и пустым: так старый `manifest.json` не
