@@ -147,6 +147,7 @@ def test_federal_level_by_authority():
 def test_parse_coordinate_variants():
     assert pravo_dataset.parse_coordinate("пункт 2 статьи 5") == ("5", "2")
     assert pravo_dataset.parse_coordinate("статья 3") == ("3", None)
+    assert pravo_dataset.parse_coordinate("статья 123.7-1") == ("123.7-1", None)
     assert pravo_dataset.parse_coordinate("подпункт 1 пункта 4 статьи 2") == ("2", "4")
     assert pravo_dataset.parse_coordinate(None) == (None, None)
 

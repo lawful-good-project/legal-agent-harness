@@ -146,7 +146,8 @@
 
 ## 7. Поиск, скачивание и локальный корпус
 
-Инструмент загрузки — `tools/pravo_scraper.py`. Сеть использует только он;
+Инструмент загрузки — `tools/pravo_scraper.py` (портал публикаций и IPS).
+Сеть использует только он и реализация IPS-режима `tools/ips_scraper.py`;
 сам harness остаётся офлайн.
 
 ```bash
@@ -156,19 +157,31 @@ python tools/pravo_scraper.py \
   --document-date-from 2020-01-01 --document-date-to 2024-12-31 \
   --metadata-only --output out/search-gk
 
-# Период публикации и типы документов
+# Период публикации и виды акта: название из /api/DocumentTypes или GUID
 python tools/pravo_scraper.py \
   --published-from 2022-12-01 --published-to 2022-12-31 \
-  --document-types 1,2 --output out/pravo-2022-12
+  --document-types "Федеральный закон,Указ" \
+  --max-pages 6 --page-size 200 --limit 1200 --output out/pravo-2022-12
 
 # Конкретный акт по номеру публикации (16 цифр)
 python tools/pravo_scraper.py \
   --eo-number 0001202212050001 --output out/act
+
+# Кодексы и акты до 11.2011 из IPS: номер nd или ссылка IPS
+python tools/pravo_scraper.py \
+  --nd 102033239 --output out/ips_gk1
 ```
 
 Каталог `--output` должен быть новым и пустым: так старый `manifest.json` не
 выдаётся за новый результат. В нём появляются `manifest.json`,
 `documents/*.json`, а при загрузке PDF — `pdf/*.pdf`.
+
+Статус `completed` и код выхода `0` означают, что выборка просмотрена
+полностью. Если выдача обрезана `--max-pages`/`--page-size`/`--limit`,
+статус — `partial`, код выхода — `3`, а `manifest.json["listing"]`
+показывает, сколько документов из найденных порталом обработано. Явных
+`--eo-number` не может быть больше `--limit`: без `--limit` он
+увеличивается до их числа, при меньшем `--limit` — ошибка.
 
 Уже скачанные документы обрабатываются без повторной загрузки:
 

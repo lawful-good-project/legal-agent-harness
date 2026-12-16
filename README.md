@@ -51,6 +51,8 @@ tests/test_harness.py
 docs/EXTRACTION-POLICY.md
 docs/DATASET-AUDIT.md
 tools/pravo_scraper.py
+tools/ips_scraper.py
+tools/ips_pdf.py
 .opencode/skills/legal-agent-calibration-harness/SKILL.md
 ```
 
@@ -241,8 +243,9 @@ python scripts/run_harness.py audit-calibrations records.jsonl \
 
 ## Поиск и скачивание актов
 
-Сеть использует только отдельный инструмент `tools/pravo_scraper.py`; сам
-harness остаётся офлайн.
+Сеть использует только инструмент `tools/pravo_scraper.py` (портал
+публикаций и IPS); `tools/ips_scraper.py` — реализация IPS-режима и
+отдельный CLI для него. Сам harness остаётся офлайн.
 
 ```bash
 # Поиск по названию и дате акта, только метаданные
@@ -251,10 +254,11 @@ python tools/pravo_scraper.py \
   --document-date-from 2020-01-01 --document-date-to 2024-12-31 \
   --metadata-only --output out/search-gk
 
-# Период публикации и типы документов
+# Период публикации и виды акта: название из /api/DocumentTypes или GUID
 python tools/pravo_scraper.py \
   --published-from 2022-12-01 --published-to 2022-12-31 \
-  --document-types 1,2 --output out/pravo-2022-12
+  --document-types "Федеральный закон,Указ" \
+  --max-pages 6 --page-size 200 --limit 1200 --output out/pravo-2022-12
 
 # Конкретный акт по номеру публикации
 python tools/pravo_scraper.py \
@@ -263,6 +267,31 @@ python tools/pravo_scraper.py \
 
 `--output` — новый пустой каталог. Инструмент пишет `manifest.json`,
 `documents/*.json` и, если PDF не отключён, `pdf/*.pdf`.
+
+Статус `completed` и код выхода `0` означают, что выборка просмотрена
+полностью. Если выдача обрезана `--max-pages`/`--page-size`/`--limit`,
+статус — `partial`, код выхода — `3`, а `manifest.json["listing"]`
+показывает, сколько документов из найденных порталом обработано. Явных
+`--eo-number` не может быть больше `--limit`: без `--limit` он
+увеличивается до их числа, при меньшем `--limit` — ошибка.
+
+Кодексы и акты до ноября 2011 года на портале публикаций отсутствуют; их
+консолидированные редакции берутся из IPS по номеру `nd` через тот же
+`pravo_scraper.py`:
+
+```bash
+python tools/pravo_scraper.py --nd 102110716 --output out/ips_gk4 --pdf
+python tools/pravo_scraper.py --nd 102110716 --all-editions --output out/ips_gk4_all
+python tools/pravo_scraper.py \
+  --url "http://pravo.gov.ru/proxy/ips/?docbody=&nd=102033239" \
+  --output out/ips_gk1
+python tools/pravo_dataset.py --from-scraper out/ips_gk4_all --out out/ips_dataset
+```
+
+Реестр редакций включает и записи «не готова»; `--include-not-ready`
+добавляет их в выборку. `--from-html` принимает сохранённые HTML и MHTML
+(cp1251). Режимы портала публикаций и IPS в одном запуске не смешиваются.
+Подробности — в `docs/IPS-SCRAPER.md`.
 
 ## Датасет «норма → изменение» из pravo.gov.ru и локальных файлов
 

@@ -34,10 +34,10 @@ import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-ART_RE = re.compile(r"^\s*Статья\s+([\d.]+)\s*\.?", re.M)
+ART_RE = re.compile(r"^\s*Статья\s+([0-9]+(?:[.-][0-9]+)*)\s*\.?", re.M)
 POINT_RE = re.compile(r"^\s*(?:п\.\s*)?(\d{1,3}(?:\.\d{1,3})*)\s*[.)]\s+", re.M)
 ACT_REF = re.compile(
-    r"\b(?:стать[яиюе]|статьей)\s+([0-9]+(?:\.[0-9]+)*)|"
+    r"\b(?:стать[яиюе]|статьей)\s+([0-9]+(?:[.-][0-9]+)*)|"
     r"\bпункт(?:а|у|ом|е|ы|ов)?\s+([0-9]+(?:\.[0-9]+)*)",
     re.IGNORECASE,
 )
@@ -51,6 +51,7 @@ KIND_BY_PREFIX = (
     ("приказ", "Приказ"),
     ("закон", "Закон"),
     ("решение", "Решение"),
+    ("кодекс", "Кодекс"),
 )
 
 # Субъекты РФ для определения региона по органу публикации.
@@ -321,7 +322,9 @@ def parse_coordinate(value) -> tuple:
     text = str(value)
     article = None
     point = None
-    match = re.search(r"стать[яиюе]\s+([0-9]+(?:\.[0-9]+)*)", text, re.IGNORECASE)
+    match = re.search(
+        r"стать[яиюе]\s+([0-9]+(?:[.-][0-9]+)*)", text, re.IGNORECASE
+    )
     if match:
         article = match.group(1)
     match = re.search(r"(?<!под)пункт(?:а|у|ом|е|ы|ов)?\s+([0-9]+(?:\.[0-9]+)*)",

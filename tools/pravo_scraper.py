@@ -21,6 +21,9 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ips_scraper
+
 # --- Настройки ---------------------------------------------------------------
 
 HOST = "publication.pravo.gov.ru"
@@ -65,6 +68,8 @@ PERIOD_FILTERS = (
 # --- Шаблоны реквизитов ------------------------------------------------------
 
 EO_NUMBER = re.compile(r"[0-9]{16}\Z")
+GUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z", re.IGNORECASE)
+DEFAULT_LIMIT = 10
 DASHES = re.compile(r"[–—]")
 QUOTES = re.compile(r"[«»„“”]")
 REASON_CLAUSE = re.compile(r"\bв\s+(?:связи|целях)\b[^\"]{0,80}$")
@@ -235,7 +240,8 @@ class Client:
     def get(self, path, params=None, limit=None):
         url = self.base_url + path
         if params:
-            url += "?" + urlencode(params)
+            # Несколько видов акта API принимает только повтором параметра.
+            url += "?" + urlencode(params, doseq=True)
         self._check_robots(path, url)
         cap = min(limit or self.max_bytes, self.max_bytes)
         for attempt in range(self.retries + 1):
@@ -315,8 +321,11 @@ class Client:
             raise ScraperError("Карточка API не соответствует запрошенному номеру")
         return result
 
-    def listing(self, params, max_pages):
-        """Страницы выдачи: пары (новые карточки, выдача закончилась)."""
+    def listing(self, params, max_pages, stats=None):
+        """Страницы выдачи: пары (новые карточки, выдача закончилась).
+
+        В stats, если передан, пишется объём выдачи: всего и просмотрено.
+        """
         seen = set()
         for page in range(1, max_pages + 1):
             result = self.json("/api/Documents", {**params, "Index": page})
@@ -327,6 +336,15 @@ class Client:
                 )
             if result.get("currentPage") != page:
                 raise ScraperError("API вернул другую страницу")
+            if stats is not None:
+                total = result.get("itemsTotalCount")
+                stats.update(
+                    {
+                        "items_total": total if type(total) is int else None,
+                        "pages_total": pages,
+                        "pages_seen": page,
+                    }
+                )
             fresh = []
             for item in items:
                 if not isinstance(item, dict) or not EO_NUMBER.fullmatch(
@@ -334,6 +352,7 @@ class Client:
                 ):
                     raise ScraperError("В списке отсутствует корректный eoNumber")
                 check_period(params, item)
+                check_document_type(params, item)
                 if item["eoNumber"] not in seen:
                     fresh.append(item)
                     seen.add(item["eoNumber"])
@@ -357,6 +376,49 @@ def check_period(params, item):
             end and actual > datetime.strptime(end, "%d.%m.%Y").date()
         ):
             raise ScraperError("API вернул документ вне заданного периода")
+
+
+def check_document_type(params, item):
+    """Фильтр видов акта тоже сверяем по карточке, а не верим API."""
+    types = params.get("DocumentTypes")
+    if types and str(item.get("documentTypeId", "")).lower() not in types:
+        raise ScraperError("API вернул документ другого вида")
+
+
+def document_type_ids(client, values):
+    """GUID видов акта; названия переводятся по справочнику /api/DocumentTypes."""
+    ids, names = [], [value for value in values if not GUID.fullmatch(value)]
+    known = {}
+    if names:
+        body = client.get("/api/DocumentTypes", limit=MAX_JSON_BYTES)
+        try:
+            result = json.loads(body.decode("utf-8-sig"))
+        except (ValueError, UnicodeError):
+            raise ScraperError(
+                "Портал вернул некорректный JSON: /api/DocumentTypes"
+            ) from None
+        if not isinstance(result, list) or not all(
+            isinstance(row, dict)
+            and GUID.fullmatch(str(row.get("id", "")))
+            and isinstance(row.get("name"), str)
+            for row in result
+        ):
+            raise ScraperError("Изменился контракт /api/DocumentTypes: id/name")
+        known = {type_name(row["name"]): row["id"].lower() for row in result}
+    for value in values:
+        if GUID.fullmatch(value):
+            ids.append(value.lower())
+        elif type_name(value) in known:
+            ids.append(known[type_name(value)])
+        else:
+            similar = [name for name in known if type_name(value) in name]
+            hint = "; похожие: " + ", ".join(similar[:5]) if similar else ""
+            raise ScraperError(f"Неизвестный вид акта «{value}»{hint}")
+    return list(dict.fromkeys(ids))
+
+
+def type_name(value):
+    return " ".join(value.lower().replace("ё", "е").split())
 
 
 # --- Извлечение реквизитов ---------------------------------------------------
@@ -1008,9 +1070,9 @@ def new_record(client, raw):
     }
 
 
-def select_from_listing(client, query, max_pages, limit):
+def select_from_listing(client, query, max_pages, limit, stats=None):
     selected, complete = [], False
-    for items, complete in client.listing(query or {}, max_pages):
+    for items, complete in client.listing(query or {}, max_pages, stats):
         selected.extend(item["eoNumber"] for item in items)
         if len(selected) >= limit:
             return selected, complete and len(selected) <= limit
@@ -1146,7 +1208,7 @@ def collect(
     eo_numbers=(),
     query=None,
     max_pages=1,
-    limit=10,
+    limit=DEFAULT_LIMIT,
     download_pdf=True,
     resolve=True,
     text_dir=None,
@@ -1165,11 +1227,18 @@ def collect(
     records, edges = [], []
     try:
         selected = list(dict.fromkeys(eo_numbers))
+        if len(selected) > limit:
+            raise ScraperError(
+                f"Передано {len(selected)} eo-number при limit {limit}; "
+                "увеличьте --limit"
+            )
         listing_complete = bool(selected)
         if not selected:
+            stats = {}
             selected, listing_complete = select_from_listing(
-                client, query, max_pages, limit
+                client, query, max_pages, limit, stats
             )
+            manifest["listing"] = {**stats, "selected": min(len(selected), limit)}
         cards = {}
         if discover:
             if not eo_numbers:
@@ -1206,10 +1275,15 @@ def collect(
         link_amendments(client, records, edges)
         for record in records:
             write_json(output / "documents" / f"{record['eo_number']}.json", record)
+        listing_complete = listing_complete and len(selected) <= limit
+        # completed — только полная выборка; иначе partial и код выхода 3.
+        complete = listing_complete and (
+            not discover or manifest["amendment_discovery"]["searches_complete"]
+        )
         manifest.update(
             {
-                "status": "completed",
-                "listing_complete": listing_complete and len(selected) <= limit,
+                "status": "completed" if complete else "partial",
+                "listing_complete": listing_complete,
                 "edges": edges,
                 "documents_count": len(records),
                 "finished_at": datetime.now(timezone.utc).isoformat(),
@@ -1235,9 +1309,12 @@ def collect(
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        description="Загрузка НПА и кандидатов в связи изменений с pravo.gov.ru"
+        description=(
+            "Загрузка НПА с publication.pravo.gov.ru и из IPS pravo.gov.ru/proxy/ips/ "
+            "(кодексы, акты до 2011 г., консолидированные редакции)"
+        )
     )
-    selection = parser.add_mutually_exclusive_group(required=True)
+    selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
         "--eo-number",
         action="append",
@@ -1250,6 +1327,57 @@ def build_parser():
         "--query",
         help="поиск по названию/реквизитам в заголовке акта (параметр Name)",
     )
+    ips_source = parser.add_mutually_exclusive_group()
+    ips_source.add_argument(
+        "--nd",
+        help="IPS: номер документа (nd); кодексы и акты до ноября 2011 г.",
+    )
+    ips_source.add_argument(
+        "--url",
+        help="IPS: ссылка вида http://pravo.gov.ru/proxy/ips/?docbody=&nd=…",
+    )
+    parser.add_argument(
+        "--from-html",
+        type=Path,
+        help="IPS офлайн: сохранённая версия для печати, HTML/MHTML (cp1251)",
+    )
+    parser.add_argument(
+        "--rdk",
+        type=int,
+        action="append",
+        help="IPS: номер редакции; можно повторить (по умолчанию последняя готовая)",
+    )
+    parser.add_argument(
+        "--all-editions", action="store_true", help="IPS: все готовые редакции"
+    )
+    parser.add_argument(
+        "--include-not-ready",
+        action="store_true",
+        help="IPS: включать редакции с пометкой «не готова»",
+    )
+    parser.add_argument(
+        "--card", type=Path, help="IPS офлайн: сохранённая карточка ?docbody="
+    )
+    parser.add_argument(
+        "--images-dir", type=Path, help="IPS офлайн: каталог картинок"
+    )
+    parser.add_argument(
+        "--no-images", action="store_true", help="IPS: не загружать картинки"
+    )
+    parser.add_argument(
+        "--pdf", action="store_true", help="IPS: собрать PDF каждой редакции"
+    )
+    parser.add_argument(
+        "--font", help="IPS/PDF: TrueType-шрифт с кириллицей (.ttf)"
+    )
+    parser.add_argument(
+        "--font-bold", help="IPS/PDF: жирный TrueType-шрифт для заголовков"
+    )
+    parser.add_argument(
+        "--https",
+        action="store_true",
+        help="IPS: HTTPS вместо HTTP (IPS по HTTPS часто недоступен)",
+    )
     parser.add_argument(
         "--published-to", help="конец периода, ГГГГ-ММ-ДД (включительно)"
     )
@@ -1261,7 +1389,10 @@ def build_parser():
     )
     parser.add_argument(
         "--document-types",
-        help="типы документов через запятую (числовые ID портала)",
+        help=(
+            "виды акта через запятую: GUID или название из /api/DocumentTypes "
+            "(например «Федеральный закон,Указ»)"
+        ),
     )
     parser.add_argument(
         "--output", type=Path, required=True, help="новый пустой каталог в out/"
@@ -1313,8 +1444,10 @@ def build_parser():
     parser.add_argument(
         "--limit",
         type=int,
-        default=10,
-        help="максимум загружаемых актов (по умолчанию 10)",
+        help=(
+            f"максимум загружаемых актов (по умолчанию {DEFAULT_LIMIT}, "
+            "но не меньше числа --eo-number)"
+        ),
     )
     parser.add_argument(
         "--max-pages",
@@ -1340,12 +1473,22 @@ def build_parser():
 def validate_args(parser, args):
     if not args.delay >= MIN_DELAY:
         parser.error(f"delay должен быть не меньше {MIN_DELAY} секунды")
-    if args.limit < 1 or args.max_pages < 1 or args.max_mib < 1:
+    if (args.limit is not None and args.limit < 1) or args.max_pages < 1 or (
+        args.max_mib < 1
+    ):
         parser.error("limit, max-pages, max-mib должны быть положительными")
     if args.eo_number and any(
         not EO_NUMBER.fullmatch(value) for value in args.eo_number
     ):
         parser.error("eo-number должен содержать 16 цифр")
+    requested = len(dict.fromkeys(args.eo_number or ()))
+    if args.limit is None:
+        args.limit = max(DEFAULT_LIMIT, requested)
+    elif requested > args.limit:
+        parser.error(
+            f"передано {requested} eo-number, а limit {args.limit}: "
+            "лишние были бы молча отброшены; увеличьте --limit"
+        )
     if args.published_from and not args.published_to:
         parser.error("для published-from требуется published-to")
     if args.published_to and not args.published_from:
@@ -1362,10 +1505,15 @@ def validate_args(parser, args):
                 api_day(value)
             except ValueError:
                 parser.error("даты акта задаются в формате ГГГГ-ММ-ДД")
-    if args.document_types:
+    if args.document_types is not None:
         parts = [part.strip() for part in args.document_types.split(",") if part.strip()]
-        if not parts or any(not part.isdigit() for part in parts):
-            parser.error("document-types задаётся числовыми ID через запятую")
+        if not parts:
+            parser.error("document-types не может быть пустым")
+        if any(part.isdigit() for part in parts):
+            parser.error(
+                "числовые ID видов акта портал не принимает; укажите GUID или "
+                "название из /api/DocumentTypes"
+            )
     if args.query is not None and not args.query.strip():
         parser.error("query не может быть пустым")
     if args.metadata_only and args.pdftotext and not args.scan_omnibus:
@@ -1418,15 +1566,79 @@ def build_query(parser, args):
     if args.query:
         query["Name"] = args.query.strip()
     if args.document_types:
-        query["DocumentTypes"] = ",".join(
+        # Названия переводятся в GUID в main: для этого нужен справочник портала.
+        query["DocumentTypes"] = [
             part.strip() for part in args.document_types.split(",") if part.strip()
-        )
+        ]
     return query
+
+
+def ips_requested(args):
+    return bool(args.nd or args.url or args.from_html)
+
+
+def validate_mode(parser, args):
+    """Один запуск — либо портал публикаций, либо IPS."""
+    portal = bool(args.eo_number or args.published_from or args.query)
+    ips = ips_requested(args)
+    if portal and ips:
+        parser.error("нельзя смешивать параметры портала публикаций и IPS")
+    if not portal and not ips:
+        parser.error(
+            "нужен --eo-number, --published-from/--query или IPS --nd/--url/--from-html"
+        )
+
+
+def ips_argv(args):
+    """Параметры в формате CLI tools/ips_scraper.py."""
+    argv = []
+    if args.nd:
+        argv += ["--nd", args.nd]
+    if args.url:
+        argv += ["--url", args.url]
+    if args.from_html:
+        argv += ["--from-html", str(args.from_html)]
+    if args.card:
+        argv += ["--card", str(args.card)]
+    for rdk in args.rdk or ():
+        argv += ["--rdk", str(rdk)]
+    if args.all_editions:
+        argv.append("--all-editions")
+    if args.include_not_ready:
+        argv.append("--include-not-ready")
+    if args.images_dir:
+        argv += ["--images-dir", str(args.images_dir)]
+    if args.no_images:
+        argv.append("--no-images")
+    if args.pdf:
+        argv.append("--pdf")
+    if args.font:
+        argv += ["--font", args.font]
+    if args.font_bold:
+        argv += ["--font-bold", args.font_bold]
+    if args.https:
+        argv.append("--https")
+    if args.no_proxy:
+        argv.append("--no-proxy")
+    argv += [
+        "--delay",
+        str(args.delay),
+        "--timeout",
+        str(args.timeout),
+        "--retries",
+        str(args.retries),
+        "--output",
+        str(args.output),
+    ]
+    return argv
 
 
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+    validate_mode(parser, args)
+    if ips_requested(args):
+        return ips_scraper.main(ips_argv(args))
     validate_args(parser, args)
     query = build_query(parser, args)
     try:
@@ -1438,6 +1650,8 @@ def main(argv=None):
             max_bytes=args.max_mib * MIB,
             use_proxy=not args.no_proxy,
         )
+        if query.get("DocumentTypes"):
+            query["DocumentTypes"] = document_type_ids(client, query["DocumentTypes"])
         manifest = collect(
             client,
             args.output,
@@ -1479,12 +1693,27 @@ def main(argv=None):
                 "status": manifest["status"],
                 "documents_count": manifest["documents_count"],
                 "references_count": len(manifest["edges"]),
+                "listing": manifest.get("listing"),
                 "history_complete": False,
                 "needs_expert_approval": True,
             },
             ensure_ascii=False,
         )
     )
+    if manifest["status"] == "partial":
+        listing = manifest.get("listing") or {}
+        seen = (
+            f": обработано {listing['selected']} из {listing['items_total']} "
+            f"документов, страниц {listing['pages_seen']} из {listing['pages_total']}"
+            if listing.get("items_total") is not None
+            else ""
+        )
+        print(
+            f"Внимание: выборка неполная{seen}. Увеличьте --max-pages, "
+            "--page-size или --limit, либо сузьте запрос",
+            file=sys.stderr,
+        )
+        return 3
     return 0
 
 
