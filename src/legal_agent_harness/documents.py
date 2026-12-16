@@ -18,6 +18,7 @@ import html
 import io
 import os
 import re
+import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -255,12 +256,22 @@ def text_from_bytes(name: str, data: bytes) -> str:
     if extension == ".docx":
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                xml = archive.read("word/document.xml").decode("utf-8", "replace")
-        except (KeyError, zipfile.BadZipFile) as exc:
+                root = ET.fromstring(archive.read("word/document.xml"))
+        except (KeyError, zipfile.BadZipFile, ET.ParseError, LookupError) as exc:
             raise DocumentError(f"не удалось прочитать DOCX {name}: {exc}")
-        xml = re.sub(r"(?i)</w:p\s*>", "\n", xml)
-        xml = re.sub(r"(?i)<w:tab[^>]*/>", "\t", xml)
-        return html.unescape(re.sub(r"<[^>]+>", " ", xml))
+        ns = root.tag.removesuffix("document")
+        separators = {ns + "tab": "\t", ns + "br": "\n", ns + "cr": "\n"}
+        parts = []
+        for node in root.iter():
+            if node.tag == ns + "p":
+                parts.append("\n")
+            elif node.tag == ns + "r":
+                for child in node:
+                    if child.tag == ns + "t":
+                        parts.append(child.text or "")
+                    elif child.tag in separators:
+                        parts.append(separators[child.tag])
+        return "".join(parts).removeprefix("\n")
     if extension == ".pdf":
         return _pdf_text(data)
     raise DocumentError(
