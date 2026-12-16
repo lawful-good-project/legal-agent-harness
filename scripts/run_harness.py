@@ -622,6 +622,9 @@ def main(argv=None) -> int:
     except (HarnessError, AdapterError) as exc:
         print(f"ОШИБКА: {exc}", file=sys.stderr)
         return EXIT_ERROR
+    except UnicodeDecodeError as exc:
+        print(f"ОШИБКА: не удалось прочитать {exc.encoding.upper()}", file=sys.stderr)
+        return EXIT_ERROR
     except OSError as exc:
         # Нет файла кейсов/ответов, нет каталога для --out и т.п.
         print(f"ОШИБКА работы с файлом: {exc}", file=sys.stderr)
