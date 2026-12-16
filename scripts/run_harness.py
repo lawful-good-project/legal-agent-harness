@@ -208,6 +208,11 @@ def cmd_report(args: argparse.Namespace) -> int:
         print("ОШИБКА: поле rounds в отчёте должно быть целым числом", file=sys.stderr)
         return EXIT_ERROR
 
+    for field in ("approved", "needs_expert_approval"):
+        if any(field in r and not isinstance(r[field], bool) for r in results):
+            print(f"ОШИБКА: поле {field} должно быть true или false", file=sys.stderr)
+            return EXIT_ERROR
+
     total = len(results)
     approved = sum(1 for r in results if r.get("approved"))
     pending = sum(1 for r in results if r.get("needs_expert_approval"))
