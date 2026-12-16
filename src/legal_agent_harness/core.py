@@ -569,8 +569,8 @@ def run_case(
     -> expert_review -> final. final всегда требует одобрения эксперта.
     """
     validate_case(case)
-    if max_rounds < 1:
-        raise HarnessError("max_rounds должен быть >= 1")
+    if type(max_rounds) is not int or max_rounds < 1:
+        raise HarnessError("max_rounds должен быть целым числом от 1")
     redactor = redactor or Redactor()
     case_id = case["case_id"]
 
