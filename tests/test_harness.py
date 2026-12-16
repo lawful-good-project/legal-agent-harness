@@ -1037,3 +1037,10 @@ def test_cli_report_rejects_malformed_results(tmp_path, report, message):
     path.write_text(json.dumps(report), encoding="utf-8")
     proc = _run_cli(["report", str(path)])
     _assert_cli_error(proc, message)
+
+
+def test_cli_validate_cases_invalid_utf8(tmp_path):
+    path = tmp_path / "cases.jsonl"
+    path.write_bytes(b"\xff\n")
+    proc = _run_cli(["validate-cases", str(path)])
+    _assert_cli_error(proc, "UTF-8")
