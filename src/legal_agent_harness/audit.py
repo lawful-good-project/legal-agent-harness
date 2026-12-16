@@ -232,7 +232,8 @@ def audit_records(records: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
         if isinstance(record, dict):
             record_id = str(record.get("record_id") or "?")
             ids[record_id] += 1
-            semantic.setdefault(_semantic_key(record), []).append(record_id)
+            if _valid_date(record.get("ts")):
+                semantic.setdefault(_semantic_key(record), []).append(record_id)
         issues.extend(audit_record(record))
 
     for record_id, count in ids.items():

@@ -102,3 +102,9 @@ def test_render_insights_contains_counts():
     assert "2026-11-29" in markdown
     assert "введена" in markdown
     assert "ГК РФ" in markdown
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")])
+def test_import_rejects_nonfinite_confidence(value):
+    with pytest.raises(CalibrationError, match="confidence"):
+        record_to_case(_record(confidence=value))
