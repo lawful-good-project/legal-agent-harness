@@ -1030,6 +1030,8 @@ def test_cli_replay_out_to_missing_directory(tmp_path):
     [
         ([1, 2], "JSON-объектами"),
         ([{"case_id": "x", "rounds": "3"}], "rounds"),
+        ([{"approved": "false"}], "approved"),
+        ([{"needs_expert_approval": 1}], "needs_expert_approval"),
     ],
 )
 def test_cli_report_rejects_malformed_results(tmp_path, report, message):
