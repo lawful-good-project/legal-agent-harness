@@ -15,13 +15,13 @@ from __future__ import annotations
 
 import codecs
 import hashlib
-import html
 import io
 import os
 import re
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Iterable, List, Optional, Sequence, Tuple
 
@@ -232,16 +232,77 @@ def _decode_text(data: bytes) -> str:
     return data.decode("utf-8", "replace")
 
 
+class _DocumentHTMLParser(HTMLParser):
+    """Сохраняет границы абзацев для построчного извлечения поправок."""
+
+    _BLOCKS = {
+        "address", "article", "aside", "blockquote", "br", "dd", "div", "dl",
+        "dt", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
+        "li", "main", "ol", "p", "pre", "section", "table", "tr", "ul",
+    }
+    _SKIP = {"script", "style", "template", "title"}
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._ignored: List[str] = []
+        self._pre = False
+        self._has_blocks = False
+        self._parts: List[str] = []
+        self._lines: List[str] = []
+
+    def _flush(self) -> None:
+        text = "".join(self._parts)
+        self._parts.clear()
+        # В HTML без блочной разметки сохраняем исходное деление на строки.
+        if self._has_blocks and not self._pre:
+            text = re.sub(r"[ \t\r\n\f]+", " ", text)
+        text = text.strip()
+        if text:
+            self._lines.append(text)
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self._SKIP:
+            self._ignored.append(tag)
+        elif not self._ignored:
+            if tag in self._BLOCKS:
+                self._has_blocks = True
+                self._flush()
+            if tag == "pre":
+                self._pre = True
+            elif tag in ("td", "th", "sup", "sub"):
+                # Не склеиваем соседние ячейки или номер статьи с маркером сноски.
+                self._parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if self._ignored:
+            if tag == self._ignored[-1]:
+                self._ignored.pop()
+        elif tag in ("sup", "sub"):
+            self._parts.append(" ")
+        elif tag in self._BLOCKS:
+            self._flush()
+            if tag == "pre":
+                self._pre = False
+
+    def handle_data(self, data):
+        if not self._ignored:
+            self._parts.append(data)
+
+    def text(self) -> str:
+        self._flush()
+        return "\n".join(self._lines)
+
+
 def text_from_bytes(name: str, data: bytes) -> str:
     """Извлекает текст из PDF/TXT/HTML/DOCX/RTF без сетевых вызовов."""
     extension = Path(name).suffix.lower()
     if extension in (".txt", ".md", ".csv", ".xml"):
         return _decode_text(data)
     if extension in (".html", ".htm"):
-        text = _decode_text(data)
-        text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", text)
-        text = re.sub(r"(?is)<!--.*?-->", " ", text)
-        return html.unescape(re.sub(r"<[^>]+>", " ", text))
+        parser = _DocumentHTMLParser()
+        parser.feed(_decode_text(data))
+        parser.close()
+        return parser.text()
     if extension == ".rtf":
         # RTF: \uN? — Unicode, \'hh — cp1251, иначе ASCII.
         raw = data.decode("latin-1", "replace")
