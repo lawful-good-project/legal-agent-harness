@@ -7,6 +7,7 @@
   run             прогнать кейсы через адаптер
   replay          прогнать кейсы через заготовленные ответы
   report          вывести отчёт по прогону
+  compare-runs    сравнить совпадения двух прогонов по case_id
   validate-graph  проверить уникальность узлов и ссылки графа
   import-calibrations  импортировать размеченные калибровки в кейсы
   audit-calibrations   проверить структуру и дубликаты калибровок
@@ -14,6 +15,7 @@
 
 Коды возврата:
   0 — успех; 1 — ошибка; 2 — ошибка аргументов (argparse).
+  3 — обнаружена регрессия при сравнении с --fail-on-regression.
 """
 
 from __future__ import annotations
@@ -71,6 +73,7 @@ from legal_agent_harness.validation_app import extract_graph  # noqa: E402
 
 EXIT_OK = 0
 EXIT_ERROR = 1
+EXIT_REGRESSION = 3
 
 EPILOG = (
     "Примеры:\n"
@@ -229,6 +232,67 @@ def cmd_report(args: argparse.Namespace) -> int:
         )
         if not r.get("approved"):
             _print_comparison_feedback(r.get("events"))
+    return EXIT_OK
+
+
+def _load_approvals(path: str, label: str) -> dict[str, bool]:
+    """Читает только поля, нужные для сравнения двух отчётов."""
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            rows = json.load(fh, object_pairs_hook=_reject_duplicate_keys)
+    except _DuplicateKeyError as exc:
+        raise HarnessError(f"{label}: повторяющийся ключ в JSON") from exc
+    except OSError as exc:
+        raise HarnessError(f"{label}: не удалось открыть или прочитать файл") from exc
+    except ValueError as exc:
+        raise HarnessError(f"{label}: ожидался JSON в UTF-8") from exc
+    if not isinstance(rows, list):
+        raise HarnessError(f"{label}: ожидался JSON-массив")
+
+    approvals = {}
+    for index, row in enumerate(rows):
+        where = f"{label}, запись {index + 1}"
+        if not isinstance(row, dict):
+            raise HarnessError(f"{where}: ожидался JSON-объект")
+        key = row.get("case_id")
+        if not isinstance(key, str) or not key.strip():
+            raise HarnessError(f"{where}: нужен непустой строковый case_id")
+        if key in approvals:
+            raise HarnessError(f"{where}: повторяющийся case_id")
+        if not isinstance(row.get("approved"), bool):
+            raise HarnessError(f"{where}: approved должен быть true или false")
+        approvals[key] = row["approved"]
+    return approvals
+
+
+def cmd_compare_runs(args: argparse.Namespace) -> int:
+    """Сравнивает автоматические совпадения на общей части двух прогонов."""
+    before = _load_approvals(args.before, "Первый прогон")
+    after = _load_approvals(args.after, "Второй прогон")
+    common = before.keys() & after.keys()
+    if not common:
+        raise HarnessError("в отчётах нет общих case_id")
+
+    regressions = {key for key in common if before[key] and not after[key]}
+    improvements = {key for key in common if not before[key] and after[key]}
+    total = len(common)
+    print(
+        f"Совпадения на общих кейсах: {sum(before[k] for k in common)}/{total}"
+        f" → {sum(after[k] for k in common)}/{total}"
+    )
+    redactor = Redactor()
+    for title, keys in (
+        ("Регрессии", regressions),
+        ("Улучшения", improvements),
+        ("Добавлены", after.keys() - before.keys()),
+        ("Отсутствуют во втором прогоне", before.keys() - after.keys()),
+    ):
+        print(f"{title} ({len(keys)})")
+        for key in sorted(keys):
+            safe_id = redactor.scrub(key)
+            print("  " + (safe_id if safe_id.isprintable() else repr(safe_id)))
+    if args.fail_on_regression and regressions:
+        return EXIT_REGRESSION
     return EXIT_OK
 
 
@@ -531,6 +595,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_report.add_argument("input", help="JSON-файл с результатами прогона")
     p_report.set_defaults(func=cmd_report)
+
+    p_compare = sub.add_parser(
+        "compare-runs",
+        help="сравнить два прогона по case_id",
+        description="Сравнить автоматические совпадения на общих кейсах двух прогонов.",
+    )
+    p_compare.add_argument("before", help="JSON-отчёт до изменений")
+    p_compare.add_argument("after", help="JSON-отчёт после изменений")
+    p_compare.add_argument(
+        "--fail-on-regression",
+        action="store_true",
+        help="вернуть код 3, если хотя бы один общий кейс перестал совпадать",
+    )
+    p_compare.set_defaults(func=cmd_compare_runs)
 
     p_graph = sub.add_parser(
         "validate-graph",
